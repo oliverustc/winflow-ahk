@@ -1,0 +1,151 @@
+# 使用指南
+
+本文保存安装、配置、快捷键和日常排障信息。项目效果展示见仓库根目录的 `README.md`，实现细节见 `ARCHITECTURE.md`。
+
+## 环境要求
+
+- Windows 11
+- AutoHotkey v2.0 或更高稳定版
+- Git
+- 可选：Ahk2Exe，用于完整编译检查
+
+虚拟桌面功能使用 `FuPeiJiang/VD.ahk` 的 `v2_port` 分支。项目不依赖 AutoHotkey 2.1 alpha。
+
+## 安装
+
+克隆仓库及 VD 子模块：
+
+```powershell
+git clone --recurse-submodules <repository-url>
+cd autohotkey
+```
+
+已有仓库缺少子模块时：
+
+```powershell
+git submodule update --init --recursive
+```
+
+创建不会被 Git 跟踪的本地配置：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\initialize.ps1
+```
+
+编辑 `config/user_config.local.ahk`，填写需要使用的应用路径；纯个人功能放在 `local/local_features.ahk`。初始化脚本重复运行不会覆盖已有文件。详细覆盖规则见 `CONFIGURATION.md`。
+
+运行完整检查：
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Full
+```
+
+最后只运行 `main.ahk`。其他 AHK 文件都是模块，不应分别启动。
+
+## 开机启动
+
+为 `main.ahk` 创建快捷方式并放入：
+
+```text
+%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup
+```
+
+启动目录只保留这一份项目快捷方式，避免出现多个脚本实例。
+
+## 全局应用切换器
+
+| 按键 | 功能 |
+| --- | --- |
+| Alt + Tab / Alt + Shift + Tab | 选择下一个/上一个应用 |
+| Left/Right 或 h/l | 选择应用 |
+| Down/Up 或 j/k | 选择当前应用的窗口 |
+| Home/End | 选择第一个/最后一个窗口 |
+| 1–9 | 直接选择对应编号的窗口 |
+| Alt + `` ` `` / Alt + Shift + `` ` `` | 选择当前应用的下一个/上一个窗口 |
+| Space | 固定面板；再次按下取消 |
+| Enter 或松开 Alt | 激活当前选择 |
+| Esc | 取消并返回原窗口 |
+
+## 应用快捷键
+
+公开模板不预设应用路径。以下是默认绑定，只有配置对应应用后才会启动它。
+
+| 快捷键 | 默认用途 |
+| --- | --- |
+| 右 Alt + B/F/C | Zen / Firefox / Chrome |
+| 右 Alt + Shift + C | Chromium |
+| 右 Alt + E | Edge |
+| 右 Alt + O/W/P | Obsidian / Word / PowerPoint |
+| 右 Alt + M/S/Z | Thunderbird / TortoiseSVN / Zotero |
+| 右 Alt + V / 右 Alt + Shift + V | VS Code / VSCodium |
+| 右 Alt + D | Debian WSL |
+| Win + Enter | 启动、激活或最小化 Windows Terminal |
+| Win + Shift + Enter | 新建 Windows Terminal 窗口 |
+
+专属窗口选择器中可使用方向键、`h/j/k/l`、Tab、Shift + Tab 和数字键；Enter 激活，`N` 新建窗口，Esc 取消。
+
+## 搜索、资源管理器与窗口
+
+| 快捷键 | 功能 |
+| --- | --- |
+| 左 Alt + G | 用 Google 搜索选中文本 |
+| 左 Alt + Shift + G | 用 Firefox 在 GitHub 搜索选中文本 |
+| 左 Alt + S | 用 Google Scholar 搜索选中文本 |
+| 左 Alt + D | 用 DBLP 搜索选中文本 |
+| Ctrl + Alt + T | 在资源管理器当前目录打开 Terminal |
+| Ctrl + Alt + V | 用 VS Code 打开资源管理器当前目录 |
+| Win + Q / 左 Alt + Q | 关闭当前窗口 |
+| 右 Alt + T | 显示当前窗口 class |
+
+## 虚拟桌面
+
+| 快捷键 | 功能 |
+| --- | --- |
+| CapsLock + 1/2/3/4 | 切换到桌面 1/2/3/4 |
+| CapsLock + Q/W/E/R | 移动活动窗口到桌面 1/2/3/4 并跟随 |
+| CapsLock + A/S/D/F | 移动活动窗口但不跟随 |
+| Win + Alt + Left/Right | 移到相邻桌面并跟随 |
+| Alt + Numpad + | 创建桌面并切换 |
+| Win + Numpad + | 创建桌面但不切换 |
+| Alt + Numpad - | 删除当前桌面 |
+| Win + Alt + Numpad - | 删除最后一个桌面 |
+| Ctrl + Shift + Numpad + | 恢复最小桌面数量 |
+| Ctrl + Shift + Numpad - | 执行配置的桌面恢复操作 |
+| Numpad 0 | 切换活动窗口是否固定到所有桌面 |
+| Numpad . | 切换活动应用是否固定到所有桌面 |
+
+`Ctrl`、`Alt`、`Win` 分别配合 Numpad 0 或 Numpad .，可执行固定、取消固定和显示状态。
+
+## 检查与诊断
+
+`scripts/check.ps1` 检查仓库结构、Include、配置键、快捷键冲突、应用路径、VD 子模块和 AHK 编译。它不会注册热键或改变虚拟桌面。
+
+托盘菜单中的环境自检用于检查正在运行的环境，不会启动应用、读取剪贴板或改变桌面。需要人工确认的 GUI、热键和桌面行为见 `SMOKE_TEST.md`。
+
+诊断日志默认关闭。定位偶发启动或跨桌面激活问题时，可在本地配置中临时覆盖 `DIAGNOSTIC_LOGGING_ENABLED := true`。日志会脱敏用户目录和仓库路径，并限制文件大小。
+
+## 常见问题
+
+### 托盘出现多个 AutoHotkey 图标
+
+退出旧实例，只运行 `main.ahk`，并检查开机启动目录是否有重复快捷方式。
+
+### 找不到 vd/VD.ah2
+
+```powershell
+git submodule update --init --recursive
+```
+
+### 应用快捷键无法启动
+
+检查 `config/user_config.local.ahk` 中对应路径，然后运行 Full 检查。公开默认值故意不包含任何机器路径。
+
+### 临时恢复系统原生 Alt+Tab
+
+在本地配置中覆盖：
+
+```ahk
+GLOBAL_APP_SWITCHER_ENABLED := false
+```
+
+重新加载 `main.ahk` 后生效。

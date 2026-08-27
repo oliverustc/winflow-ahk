@@ -1,0 +1,7 @@
+*.lnk
+*.log
+*.tmp
+*.bak
+*.zip
+config/user_config.local.ahk
+local/local_features.ahk

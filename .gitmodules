@@ -1,0 +1,4 @@
+[submodule "vd"]
+	path = vd
+	url = https://github.com/FuPeiJiang/VD.ahk.git
+	branch = v2_port
