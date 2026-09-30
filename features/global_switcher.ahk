@@ -53,9 +53,9 @@ class GlobalAppSwitcher {
         this.Padding := 12
         this.IconControls := []
         this.BadgeControls := []
-        this.IconHandles := []
         this.Thumbnails := []
         this.PreviewCards := []
+        this.PreviewSlots := []
         this.SelectionOutline := 0
         this.PreviewOutline := 0
         this.PreviewGui := 0
@@ -70,6 +70,8 @@ class GlobalAppSwitcher {
         primaryDisplay := GlobalSwitcherGetPrimaryDisplay()
         this.WorkArea := primaryDisplay.WorkArea
         this.DpiScale := primaryDisplay.DpiScale
+        this.PendingCloses := Map()
+        this.CloseWatcher := ObjBindMethod(this, "WatchPendingCloses")
         this.BuildMainGui()
     }
 
@@ -99,6 +101,12 @@ class GlobalAppSwitcher {
             + (this.HasNextApps ? this.OverflowWidth : 0)
         this.MainHeight := this.Padding * 2 + this.ItemHeight
 
+        if this.HasOwnProp("Window") {
+            this.BuildVisibleIcons()
+            this.BuildOverflowIndicators()
+            return
+        }
+
         this.Window := Gui(
             "+AlwaysOnTop -Caption +ToolWindow",
             "全局应用切换器"
@@ -114,44 +122,74 @@ class GlobalAppSwitcher {
     BuildVisibleIcons() {
         Loop this.VisibleCount {
             index := A_Index
-            appIndex := this.VisibleStart + index - 1
-            app := this.Apps[appIndex]
-            x := this.Padding + this.IconAreaOffset
-                + (index - 1) * this.ItemWidth
+            app := this.Apps[this.VisibleStart + index - 1]
+            x := this.Padding + this.IconAreaOffset + (index - 1) * this.ItemWidth
             y := this.Padding + 5
-
-            icon := this.AddAppIcon(app, x + 13, y)
-            this.IconControls.Push(icon)
-
-            if app.Windows.Length > 1 {
-                badge := this.Window.AddText(
-                    "x" (x + 48) " y" (y + 38)
-                        " w22 h22 Center 0x200 Background" this.Theme.Window,
-                    app.Windows.Length
-                )
-                badge.SetFont(
-                    "s8 Bold c" this.Theme.Header,
-                    "Segoe UI Variable Text"
-                )
-                SetRoundedControl(badge.Hwnd, 11)
+            if index > this.IconControls.Length {
+                ; 图片和文字备用图标分别保留，避免控件类型改变时重建 GUI。
+                picture := this.Window.AddPicture("x0 y0 w50 h50 Hidden")
+                fallback := this.Window.AddText("x0 y0 w50 h50 Hidden Center 0x200 Background" this.Theme.Footer)
+                fallback.SetFont("s20 Bold c" this.Theme.Header, "Segoe UI Variable Text")
+                this.IconControls.Push({Picture: picture, Fallback: fallback, Key: ""})
+                badge := this.Window.AddText("x0 y0 w22 h22 Hidden Center 0x200 Background" this.Theme.Window)
+                badge.SetFont("s8 Bold c" this.Theme.Header, "Segoe UI Variable Text")
                 this.BadgeControls.Push(badge)
-            } else {
-                this.BadgeControls.Push(0)
             }
+            slot := this.IconControls[index]
+            slot.Picture.Move(x + 13, y, this.IconSize, this.IconSize)
+            slot.Fallback.Move(x + 13, y, this.IconSize, this.IconSize)
+            if slot.Key != app.Key {
+                handle := GlobalSwitcherGetIcon(app.ProcessPath, Max(32, Round(this.IconSize * this.DpiScale)))
+                slot.HasIcon := false
+                if handle {
+                    try {
+                        slot.Picture.Value := "HICON:*" handle
+                        slot.HasIcon := true
+                    }
+                }
+                slot.Fallback.Text := StrUpper(SubStr(app.Name, 1, 1))
+                slot.Key := app.Key
+            }
+            slot.Picture.Visible := slot.HasIcon
+            slot.Fallback.Visible := !slot.HasIcon
+            SetRoundedControl(slot.Fallback.Hwnd, 10)
+            badge := this.BadgeControls[index]
+            badge.Move(x + 48, y + 38)
+            badge.Text := app.Windows.Length
+            badge.Visible := app.Windows.Length > 1
+            SetRoundedControl(badge.Hwnd, 11)
+        }
+        for index, slot in this.IconControls {
+            if index <= this.VisibleCount
+                continue
+            slot.Picture.Visible := false
+            slot.Fallback.Visible := false
+            this.BadgeControls[index].Visible := false
         }
     }
 
     BuildOverflowIndicators() {
-        if this.HasPreviousApps {
-            this.LeftOverflowControl := this.AddOverflowIndicator(
-                this.Padding,
-                "〈"
-            )
-        }
-        if this.HasNextApps {
-            x := this.Padding + this.IconAreaOffset
-                + this.VisibleCount * this.ItemWidth
-            this.RightOverflowControl := this.AddOverflowIndicator(x, "〉")
+        if !IsObject(this.LeftOverflowControl)
+            this.LeftOverflowControl := this.AddOverflowIndicator(this.Padding, "〈")
+        if !IsObject(this.RightOverflowControl)
+            this.RightOverflowControl := this.AddOverflowIndicator(this.Padding, "〉")
+        this.LeftOverflowControl.Visible := this.HasPreviousApps
+        this.RightOverflowControl.Move(this.Padding + this.IconAreaOffset + this.VisibleCount * this.ItemWidth)
+        this.RightOverflowControl.Visible := this.HasNextApps
+    }
+
+    RefreshMainGui() {
+        previousCritical := A_IsCritical
+        Critical
+        try {
+            this.BuildMainGui()
+            physicalWidth := Round(this.MainWidth * this.DpiScale)
+            this.MainX := this.WorkArea.Left + Floor((this.WorkArea.Right - this.WorkArea.Left - physicalWidth) / 2)
+            this.Window.Show("x" this.MainX " y" this.MainY " w" this.MainWidth " h" this.MainHeight " NoActivate")
+            SetRoundedControl(this.Window.Hwnd, 13)
+            this.UpdateSelection()
+        } finally {
+            Critical previousCritical
         }
     }
 
@@ -163,28 +201,6 @@ class GlobalAppSwitcher {
         )
         control.SetFont("s40 Norm c" this.Theme.Header, "Segoe UI Symbol")
         return control
-    }
-
-    AddAppIcon(app, x, y) {
-        ; LoadPicture 的尺寸是物理像素，而 Gui 控件尺寸会按 DPI 自动缩放。
-        ; 直接加载逻辑尺寸会在高 DPI 屏幕上被二次放大而发虚。
-        sourceSize := Max(32, Round(this.IconSize * this.DpiScale))
-        iconHandle := GlobalSwitcherGetIcon(app.ProcessPath, sourceSize)
-        if iconHandle {
-            try return this.Window.AddPicture(
-                "x" x " y" y " w" this.IconSize " h" this.IconSize,
-                "HICON:*" iconHandle
-            )
-        }
-
-        fallback := this.Window.AddText(
-            "x" x " y" y " w" this.IconSize " h" this.IconSize
-                " Center 0x200 Background" this.Theme.Footer,
-            StrUpper(SubStr(app.Name, 1, 1))
-        )
-        fallback.SetFont("s20 Bold c" this.Theme.Header, "Segoe UI Variable Text")
-        SetRoundedControl(fallback.Hwnd, 10)
-        return fallback
     }
 
     Show() {
@@ -238,8 +254,7 @@ class GlobalAppSwitcher {
         this.SelectedWindowIndex := 1
         this.FocusLayer := "previews"
 
-        if !this.EnsureSelectedIconVisible()
-            return
+        this.EnsureSelectedIconVisible()
         this.UpdateSelection()
         if this.PreviewOpen
             this.ShowPreviews(true)
@@ -252,8 +267,7 @@ class GlobalAppSwitcher {
         this.SelectedAppIndex := index
         this.SelectedWindowIndex := 1
         this.FocusLayer := "previews"
-        if !this.EnsureSelectedIconVisible()
-            return
+        this.EnsureSelectedIconVisible()
         this.UpdateSelection()
         this.ShowPreviews(true)
         this.UpdateFocusVisuals()
@@ -262,20 +276,13 @@ class GlobalAppSwitcher {
     EnsureSelectedIconVisible() {
         if this.SelectedAppIndex >= this.VisibleStart
             && this.SelectedAppIndex < this.VisibleStart + this.VisibleCount
-            return true
+            return
 
-        ; 应用过多时重建当前的 11 个图标窗口。
-        selectedIndex := this.SelectedAppIndex
-        apps := this.Apps
-        originHwnd := this.OriginHwnd
-        state := {
-            Pinned: this.Pinned,
-            FocusLayer: this.FocusLayer,
-            ReleaseArmed: this.ReleaseArmed
-        }
-        this.Close(false)
-        ShowGlobalAppSwitcherAtIndex(apps, originHwnd, selectedIndex, state)
-        return false
+        this.VisibleStart := Max(1, Min(
+            this.SelectedAppIndex - Floor(this.VisibleCount / 2),
+            this.Apps.Length - this.VisibleCount + 1
+        ))
+        this.RefreshMainGui()
     }
 
     UpdateSelection() {
@@ -309,9 +316,7 @@ class GlobalAppSwitcher {
     ShowPreviews(rebuild := false) {
         if this.Closed
             return
-        if rebuild
-            this.ClosePreviews()
-        if IsObject(this.PreviewGui)
+        if IsObject(this.PreviewGui) && !rebuild
             return
 
         app := this.Apps[this.SelectedAppIndex]
@@ -323,109 +328,132 @@ class GlobalAppSwitcher {
     }
 
     BuildPreviewGui(app) {
-        count := app.Windows.Length
-        gap := 12
-        cardWidth := count = 1 ? 420 : 340
-        cardHeight := 220
-        maxWidth := Floor(
-            (this.WorkArea.Right - this.WorkArea.Left) / this.DpiScale
-        ) - 60
-        columns := Min(count, Max(1, Floor((maxWidth + gap) / (cardWidth + gap))))
-        rows := Ceil(count / columns)
-        this.PreviewColumns := columns
-        this.PreviewRows := rows
-        previewWidth := columns * cardWidth + (columns - 1) * gap + 24
-        previewHeight := rows * cardHeight + (rows - 1) * gap + 24
+        previousCritical := A_IsCritical
+        Critical
+        try {
+            count := app.Windows.Length
+            gap := 12
+            cardWidth := count = 1 ? 420 : 340
+            cardHeight := 220
+            maxWidth := Floor(
+                (this.WorkArea.Right - this.WorkArea.Left) / this.DpiScale
+            ) - 60
+            columns := Min(count, Max(1, Floor((maxWidth + gap) / (cardWidth + gap))))
+            rows := Ceil(count / columns)
+            this.PreviewColumns := columns
+            this.PreviewRows := rows
+            previewWidth := columns * cardWidth + (columns - 1) * gap + 24
+            previewHeight := rows * cardHeight + (rows - 1) * gap + 24
 
-        this.PreviewGui := Gui(
-            "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner"
-                this.Window.Hwnd,
-            app.Name " 窗口"
-        )
-        this.PreviewGui.BackColor := this.Theme.Window
-        this.PreviewGui.MarginX := 0
-        this.PreviewGui.MarginY := 0
-        this.PreviewCards := []
+            if !IsObject(this.PreviewGui) {
+                this.PreviewGui := Gui(
+                    "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner" this.Window.Hwnd,
+                    app.Name " 窗口"
+                )
+                this.PreviewGui.BackColor := this.Theme.Window
+                this.PreviewGui.MarginX := 0
+                this.PreviewGui.MarginY := 0
+                ApplyWindowSwitcherBackdrop(this.PreviewGui.Hwnd, this.Theme.IsDark)
+            }
+            this.PreviewGui.Title := app.Name " 窗口"
+            ; 缩略图按源 HWND 管理，避免最小化窗口导致数组索引错位。
+            oldThumbnails := Map()
+            for slot in this.PreviewSlots {
+                if slot.Thumbnail
+                    oldThumbnails[slot.SourceHwnd] := slot.Thumbnail
+                slot.Thumbnail := 0
+            }
+            this.PreviewCards := []
+            for index, window in app.Windows {
+                if index > this.PreviewSlots.Length {
+                    placeholder := this.PreviewGui.AddText("x0 y0 w1 h1 Center 0x200 Background" this.Theme.Preview)
+                    placeholder.SetFont("s9 c" this.Theme.PlaceholderText, "Segoe UI Variable Text")
+                    footer := this.PreviewGui.AddText("x0 y0 w1 h1 Background" this.Theme.Footer)
+                    title := this.PreviewGui.AddText("x0 y0 w1 h1 0x200 0x4000 Background" this.Theme.Footer)
+                    title.SetFont("s9 c" this.Theme.Title, "Segoe UI Variable Text")
+                    this.PreviewSlots.Push({Placeholder: placeholder, Footer: footer, Title: title, Thumbnail: 0, SourceHwnd: 0})
+                }
+                card := this.PreviewSlots[index]
+                x := 12 + Mod(index - 1, columns) * (cardWidth + gap)
+                y := 12 + Floor((index - 1) / columns) * (cardHeight + gap)
+                innerHeight := cardHeight - 42
+                card.X := x
+                card.Y := y
+                card.Width := cardWidth
+                card.Height := cardHeight
+                card.PreviewX := x + 4
+                card.PreviewY := y + 4
+                card.PreviewWidth := cardWidth - 8
+                card.PreviewHeight := innerHeight - 8
+                card.SourceHwnd := window.Hwnd
+                card.Placeholder.Move(x + 3, y + 3, cardWidth - 6, innerHeight - 6)
+                card.Footer.Move(x + 3, y + innerHeight, cardWidth - 6, 38)
+                card.Title.Move(x + 13, y + innerHeight + 3, cardWidth - 26, 32)
+                card.Title.Text := window.Title
+                card.Placeholder.Text := window.State = "已最小化" ? "窗口已最小化" : "正在载入预览…"
+                card.Footer.Visible := true
+                card.Title.Visible := true
+                if oldThumbnails.Has(window.Hwnd) {
+                    thumbnail := oldThumbnails[window.Hwnd]
+                    oldThumbnails.Delete(window.Hwnd)
+                    if window.State != "已最小化" && UpdateDwmThumbnail(thumbnail, this.PreviewGui.Hwnd, card.PreviewX, card.PreviewY, card.PreviewWidth, card.PreviewHeight)
+                        card.Thumbnail := thumbnail
+                    else
+                        UnregisterDwmThumbnail(thumbnail)
+                }
+                SetRoundedControl(card.Placeholder.Hwnd, 10)
+                SetRoundedControl(card.Footer.Hwnd, 10)
+                this.PreviewCards.Push(card)
+            }
+            for , thumbnail in oldThumbnails
+                UnregisterDwmThumbnail(thumbnail)
+            for index, slot in this.PreviewSlots {
+                if index <= count
+                    continue
+                slot.Placeholder.Visible := false
+                slot.Footer.Visible := false
+                slot.Title.Visible := false
+                slot.SourceHwnd := 0
+            }
 
-        for index, window in app.Windows {
-            column := Mod(index - 1, columns)
-            row := Floor((index - 1) / columns)
-            x := 12 + column * (cardWidth + gap)
-            y := 12 + row * (cardHeight + gap)
-            previewHeightInner := cardHeight - 42
-
-            placeholder := this.PreviewGui.AddText(
-                "x" (x + 3) " y" (y + 3)
-                    " w" (cardWidth - 6) " h" (previewHeightInner - 6)
-                    " Center 0x200 Background" this.Theme.Preview,
-                window.State = "已最小化" ? "窗口已最小化" : "正在载入预览…"
+            physicalPreviewWidth := Round(previewWidth * this.DpiScale)
+            physicalPreviewHeight := Round(previewHeight * this.DpiScale)
+            previewX := this.WorkArea.Left + Floor(
+                (this.WorkArea.Right - this.WorkArea.Left - physicalPreviewWidth) / 2
             )
-            placeholder.SetFont(
-                "s9 c" this.Theme.PlaceholderText,
-                "Segoe UI Variable Text"
-            )
-            footer := this.PreviewGui.AddText(
-                "x" (x + 3) " y" (y + previewHeightInner)
-                    " w" (cardWidth - 6) " h38 Background" this.Theme.Footer
-            )
-            title := this.PreviewGui.AddText(
-                "x" (x + 13) " y" (y + previewHeightInner + 3)
-                    " w" (cardWidth - 26) " h32 0x200 0x4000 Background"
-                    this.Theme.Footer,
-                window.Title
-            )
-            title.SetFont("s9 c" this.Theme.Title, "Segoe UI Variable Text")
-            SetRoundedControl(placeholder.Hwnd, 10)
-            SetRoundedControl(footer.Hwnd, 10)
-            this.PreviewCards.Push({
-                X: x,
-                Y: y,
-                Width: cardWidth,
-                Height: cardHeight,
-                PreviewX: x + 4,
-                PreviewY: y + 4,
-                PreviewWidth: cardWidth - 8,
-                PreviewHeight: previewHeightInner - 8,
-                Placeholder: placeholder
-            })
-        }
-
-        physicalPreviewWidth := Round(previewWidth * this.DpiScale)
-        physicalPreviewHeight := Round(previewHeight * this.DpiScale)
-        previewX := this.WorkArea.Left + Floor(
-            (this.WorkArea.Right - this.WorkArea.Left - physicalPreviewWidth) / 2
-        )
-        previewY := this.MainY
-            + Round((this.MainHeight + 14) * this.DpiScale)
-        if previewY + physicalPreviewHeight > this.WorkArea.Bottom - 12
             previewY := this.MainY
-                - Round((previewHeight + 14) * this.DpiScale)
-        this.PreviewX := previewX
-        this.PreviewY := Max(this.WorkArea.Top + 12, previewY)
-        this.PreviewGui.Show(
-            "x" this.PreviewX " y" this.PreviewY
-                " w" previewWidth " h" previewHeight " NoActivate"
-        )
-        ApplyWindowSwitcherBackdrop(this.PreviewGui.Hwnd, this.Theme.IsDark)
-        SetRoundedControl(this.PreviewGui.Hwnd, 13)
-        this.RegisterPreviewThumbnails(app)
-        this.CreatePreviewOutline()
-        this.UpdatePreviewSelection()
-        this.UpdateFocusVisuals()
+                + Round((this.MainHeight + 14) * this.DpiScale)
+            if previewY + physicalPreviewHeight > this.WorkArea.Bottom - 12
+                previewY := this.MainY
+                    - Round((previewHeight + 14) * this.DpiScale)
+            this.PreviewX := previewX
+            this.PreviewY := Max(this.WorkArea.Top + 12, previewY)
+            this.PreviewGui.Show(
+                "x" this.PreviewX " y" this.PreviewY
+                    " w" previewWidth " h" previewHeight " NoActivate"
+            )
+            SetRoundedControl(this.PreviewGui.Hwnd, 13)
+            this.RegisterPreviewThumbnails(app)
+            if !IsObject(this.PreviewOutline)
+                this.CreatePreviewOutline()
+            this.UpdatePreviewSelection()
+            this.UpdateFocusVisuals()
+        } finally {
+            Critical previousCritical
+        }
     }
 
     RegisterPreviewThumbnails(app) {
+        this.Thumbnails := []
         for index, card in this.PreviewCards {
             window := app.Windows[index]
-            if window.State = "已最小化"
-                continue
-            thumbnail := this.RegisterPreviewThumbnail(card, window.Hwnd)
-            if thumbnail {
-                this.Thumbnails.Push(thumbnail)
-                card.Placeholder.Visible := false
-            } else {
+            if !card.Thumbnail && window.State != "已最小化"
+                card.Thumbnail := this.RegisterPreviewThumbnail(card, window.Hwnd)
+            if card.Thumbnail
+                this.Thumbnails.Push(card.Thumbnail)
+            if !card.Thumbnail && window.State != "已最小化"
                 card.Placeholder.Text := "窗口预览不可用"
-            }
+            card.Placeholder.Visible := !card.Thumbnail
         }
     }
 
@@ -477,6 +505,8 @@ class GlobalAppSwitcher {
     }
 
     MoveToBoundary(toEnd := false) {
+        if this.Closed || this.PreviewCards.Length = 0
+            return
         this.SelectedWindowIndex := toEnd ? this.PreviewCards.Length : 1
         this.UpdatePreviewSelection()
     }
@@ -512,6 +542,7 @@ class GlobalAppSwitcher {
     UpdatePreviewSelection() {
         if !IsObject(this.PreviewOutline) || this.PreviewCards.Length = 0
             return
+        this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), this.PreviewCards.Length)
         card := this.PreviewCards[this.SelectedWindowIndex]
         try WinGetClientPos(
             &clientX,
@@ -548,7 +579,17 @@ class GlobalAppSwitcher {
                 "x" Round(targetX) " y" Round(targetY)
                     " w" width " h" height " NoActivate"
             )
+            animation.Width := width
+            animation.Height := height
+            SetRoundedWindowBorder(outline.Hwnd, 3, outline = this.PreviewOutline ? 11 : 12)
             return
+        }
+
+        if !animation.HasOwnProp("Width") || animation.Width != width || animation.Height != height {
+            animation.Width := width
+            animation.Height := height
+            outline.Show("w" width " h" height " NoActivate")
+            SetRoundedWindowBorder(outline.Hwnd, 3, outline = this.PreviewOutline ? 11 : 12)
         }
 
         if animation.TargetX = targetX && animation.TargetY = targetY {
@@ -650,7 +691,9 @@ class GlobalAppSwitcher {
             return
         app := this.Apps[this.SelectedAppIndex]
         index := this.PreviewOpen ? this.SelectedWindowIndex : 1
-        index := Min(index, app.Windows.Length)
+        if app.Windows.Length = 0
+            return
+        index := Min(Max(1, index), app.Windows.Length)
         window := app.Windows[index]
         this.Close()
         ActivateGlobalSwitcherWindow(window)
@@ -665,6 +708,113 @@ class GlobalAppSwitcher {
             try WinActivate "ahk_id " origin
     }
 
+    CloseSelectedWindow() {
+        if this.Closed || this.Apps.Length = 0
+            return
+
+        appIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
+        app := this.Apps[appIndex]
+        if app.Windows.Length = 0
+            return
+
+        ; 与 Commit 使用同一套解析方式，确保关闭的正是松开 Alt 后会激活的窗口。
+        windowIndex := this.PreviewOpen ? this.SelectedWindowIndex : 1
+        windowIndex := Min(Max(windowIndex, 1), app.Windows.Length)
+        window := app.Windows[windowIndex]
+        if this.PendingCloses.Has(window.Hwnd)
+            && A_TickCount - this.PendingCloses[window.Hwnd] < 1000
+            return
+        ; WinClose 不可靠地报告 PostMessage 失败，直接检查 WM_CLOSE 的发送结果。
+        if !DllCall("user32\PostMessageW", "Ptr", window.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int") {
+            errorCode := A_LastError
+            message := errorCode = 5
+                ? "系统拒绝关闭请求。请以管理员权限运行脚本后重试。"
+                : "关闭请求失败。窗口可能已关闭，或应用无法响应。"
+            TrayTip message, "全局应用切换器", 2
+            return
+        }
+        ; 不把关闭请求当作成功；保存确认或拒绝关闭时保留原卡片。
+        this.PendingCloses[window.Hwnd] := A_TickCount
+        this.WatchPendingCloses()
+        if this.PendingCloses.Count
+            SetTimer this.CloseWatcher, 50
+    }
+
+    WatchPendingCloses() {
+        previousCritical := A_IsCritical
+        Critical
+        try {
+            if this.Closed {
+                SetTimer this.CloseWatcher, 0
+                return
+            }
+            changed := false
+            if this.Apps.Length = 0 {
+                this.Close()
+                return
+            }
+            this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
+            selectedApp := this.Apps[this.SelectedAppIndex]
+            this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), Max(1, selectedApp.Windows.Length))
+            selectedHwnd := selectedApp.Windows.Length ? selectedApp.Windows[this.SelectedWindowIndex].Hwnd : 0
+            completed := []
+            for hwnd in this.PendingCloses {
+                if !WinExist("ahk_id " hwnd) {
+                    for app in this.Apps {
+                        index := app.Windows.Length
+                        while index >= 1 {
+                            if app.Windows[index].Hwnd = hwnd {
+                                app.Windows.RemoveAt(index)
+                                changed := true
+                            }
+                            index -= 1
+                        }
+                    }
+                    completed.Push(hwnd)
+                }
+            }
+            for hwnd in completed
+                this.PendingCloses.Delete(hwnd)
+            if !this.PendingCloses.Count
+                SetTimer this.CloseWatcher, 0
+            if !changed
+                return
+            index := this.Apps.Length
+            while index >= 1 {
+                if this.Apps[index].Windows.Length = 0
+                    this.Apps.RemoveAt(index)
+                index -= 1
+            }
+            if this.Apps.Length = 0 {
+                this.Close()
+                return
+            }
+            oldWindowIndex := this.SelectedWindowIndex
+            this.SelectedAppIndex := Min(this.SelectedAppIndex, this.Apps.Length)
+            for index, app in this.Apps {
+                if app = selectedApp {
+                    this.SelectedAppIndex := index
+                    break
+                }
+            }
+            app := this.Apps[this.SelectedAppIndex]
+            this.SelectedWindowIndex := app = selectedApp ? Min(oldWindowIndex, app.Windows.Length) : 1
+            for index, window in app.Windows {
+                if window.Hwnd = selectedHwnd {
+                    this.SelectedWindowIndex := index
+                    break
+                }
+            }
+            this.VisibleStart := Max(1, Min(this.VisibleStart, this.Apps.Length - Min(this.VisibleCount, this.Apps.Length) + 1))
+            this.RefreshMainGui()
+            this.EnsureSelectedIconVisible()
+            this.ShowPreviews(true)
+            this.UpdateFocusVisuals()
+        } finally {
+            Critical previousCritical
+        }
+    }
+
     ClosePreviews() {
         this.ResetOutlineAnimation(this.PreviewAnimation)
         UnregisterDwmThumbnails(this.Thumbnails)
@@ -676,6 +826,7 @@ class GlobalAppSwitcher {
             try this.PreviewGui.Destroy()
         this.PreviewGui := 0
         this.PreviewCards := []
+        this.PreviewSlots := []
     }
 
     Close(clearGlobal := true) {
@@ -687,6 +838,8 @@ class GlobalAppSwitcher {
         this.ResetOutlineAnimation(this.PreviewAnimation)
         SetTimer this.FocusWatcher, 0
         SetTimer this.ReleaseWatcher, 0
+        SetTimer this.CloseWatcher, 0
+        this.PendingCloses.Clear()
         this.ClosePreviews()
         if IsObject(this.SelectionOutline)
             try this.SelectionOutline.Destroy()

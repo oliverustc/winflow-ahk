@@ -54,8 +54,7 @@ global USER_HOTKEYS := Map(
     "search_dblp", "<!d",
     "explorer_terminal", "^!t",
     "explorer_vscode", "^!v",
-    "close_window", "#q",
-    "close_window_alt", "<!q"
+    "close_window", "#q"
 )
 
 global GLOBAL_APP_SWITCHER_ENABLED := true

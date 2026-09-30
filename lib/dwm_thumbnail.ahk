@@ -11,6 +11,15 @@ RegisterDwmThumbnail(targetHwnd, sourceHwnd, x, y, width, height) {
     ) != 0 || !thumbnail
         return 0
 
+    if !UpdateDwmThumbnail(thumbnail, targetHwnd, x, y, width, height) {
+        UnregisterDwmThumbnail(thumbnail)
+        return 0
+    }
+    return thumbnail
+}
+
+; 保留注册关系，只修改目标矩形；坐标仍使用 GUI 逻辑单位。
+UpdateDwmThumbnail(thumbnail, targetHwnd, x, y, width, height) {
     dpi := DllCall("user32\GetDpiForWindow", "Ptr", targetHwnd, "UInt")
     dpiScale := dpi > 0 ? dpi / 96 : 1
     destinationX := Round(x * dpiScale)
@@ -56,11 +65,10 @@ RegisterDwmThumbnail(targetHwnd, sourceHwnd, x, y, width, height) {
         "Ptr", properties,
         "Int"
     ) != 0 {
-        UnregisterDwmThumbnail(thumbnail)
-        return 0
+        return false
     }
 
-    return thumbnail
+    return true
 }
 
 UnregisterDwmThumbnail(thumbnail) {

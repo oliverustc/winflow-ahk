@@ -56,7 +56,6 @@ RegisterApplicationHotkeys() {
         (*) => RunApplication(wt, "Windows Terminal", "terminal")
     )
     RegisterConfiguredHotkey("close_window", (*) => Send("!{F4}"))
-    RegisterConfiguredHotkey("close_window_alt", (*) => Send("!{F4}"))
 
     HotIf IsSelectedTextSearchAllowed
     RegisterConfiguredHotkey(

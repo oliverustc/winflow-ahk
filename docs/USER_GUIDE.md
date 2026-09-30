@@ -42,15 +42,27 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Fu
 
 最后只运行 `main.ahk`。其他 AHK 文件都是模块，不应分别启动。
 
-## 开机启动
+## 开机启动与运行权限
 
-为 `main.ahk` 创建快捷方式并放入：
+关闭窗口通过向目标窗口发送关闭消息实现。Windows 的 UIPI 会阻止低权限进程向高权限窗口发送消息，因此任务管理器这类以管理员身份运行的程序，只有在脚本自身也是管理员进程时才能被 `Alt + Q` 关闭，否则关闭请求会被系统拒绝，显示失败通知并保留卡片。`Win + Q` 走前台窗口的 `Alt + F4`，受同样的限制。
+
+需要关闭高权限窗口时，用登录触发的计划任务启动脚本：
+
+```text
+AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
+```
+
+触发器选择当前用户登录时；运行选项选择“仅当用户登录时运行”，并勾选“使用最高权限运行”。起始目录设为仓库根目录；关闭运行时长限制，并允许电池供电时运行。创建任务时需要一次管理员授权，之后登录时通常不再弹出 UAC。`/restart` 会让新实例先关闭上一个实例；`/script` 对未编译的解释器是空操作，保留它只是沿用本机的任务命令行。
+
+不需要管理员权限时，按传统方式放一份快捷方式即可：
 
 ```text
 %APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup
 ```
 
-启动目录只保留这一份项目快捷方式，避免出现多个脚本实例。
+启动目录和计划任务二选一，只保留一个入口，避免出现两个脚本实例重复接管同一批热键。
+
+脚本以管理员身份运行后，通过热键启动的应用也会继承管理员权限：部分应用会提示不建议以管理员身份运行，资源管理器向这些窗口拖放文件也会被系统阻止。
 
 ## 全局应用切换器
 
@@ -64,6 +76,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Fu
 | Alt + `` ` `` / Alt + Shift + `` ` `` | 选择当前应用的下一个/上一个窗口 |
 | Space | 固定面板；再次按下取消 |
 | Enter 或松开 Alt | 激活当前选择 |
+| Alt + Q | 关闭当前高亮的窗口，面板保持打开并继续浏览 |
 | Esc | 取消并返回原窗口 |
 
 ## 应用快捷键
@@ -94,7 +107,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Fu
 | 左 Alt + D | 用 DBLP 搜索选中文本 |
 | Ctrl + Alt + T | 在资源管理器当前目录打开 Terminal |
 | Ctrl + Alt + V | 用 VS Code 打开资源管理器当前目录 |
-| Win + Q / 左 Alt + Q | 关闭当前窗口 |
+| Win + Q | 关闭当前窗口 |
 | 右 Alt + T | 显示当前窗口 class |
 
 ## 虚拟桌面

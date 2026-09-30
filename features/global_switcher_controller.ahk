@@ -20,30 +20,6 @@ ShowGlobalAppSwitcher(direction := 1) {
     activeGlobalAppSwitcher.Show()
 }
 
-ShowGlobalAppSwitcherAtIndex(apps, originHwnd, index, state := 0) {
-    global activeGlobalAppSwitcher
-    switcher := GlobalAppSwitcher(apps, originHwnd, 1)
-    switcher.SelectedAppIndex := index
-    switcher.VisibleStart := Max(
-        1,
-        Min(index - Floor(switcher.VisibleCount / 2), apps.Length - switcher.VisibleCount + 1)
-    )
-    ; GUI 在构造时已创建控件，按新的分页起点重建一次即可。
-    try switcher.Window.Destroy()
-    switcher.IconControls := []
-    switcher.BadgeControls := []
-    switcher.LeftOverflowControl := 0
-    switcher.RightOverflowControl := 0
-    switcher.BuildMainGui()
-    if IsObject(state) {
-        switcher.Pinned := state.Pinned
-        switcher.FocusLayer := state.FocusLayer
-        switcher.ReleaseArmed := state.ReleaseArmed
-    }
-    activeGlobalAppSwitcher := switcher
-    switcher.Show()
-}
-
 MoveGlobalSwitcherPreview(direction := 1) {
     global activeGlobalAppSwitcher
     if IsGlobalAppSwitcherOpen()
@@ -94,6 +70,14 @@ CancelGlobalAppSwitcher() {
         activeGlobalAppSwitcher.Cancel()
 }
 
+CloseGlobalSwitcherWindow() {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherOpen()
+        activeGlobalAppSwitcher.CloseSelectedWindow()
+    ; 防止按住 q 时由键盘自动重复连续关闭多个窗口。
+    KeyWait "q"
+}
+
 RegisterGlobalSwitcherHotkeys() {
     global GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     HotIf IsGlobalAppSwitcherEnabled
@@ -131,6 +115,7 @@ Tab::ShowGlobalAppSwitcher(1)
 *8::SelectGlobalSwitcherNumber(8)
 *9::SelectGlobalSwitcherNumber(9)
 *Space::ToggleGlobalSwitcherPinned()
+*q::CloseGlobalSwitcherWindow()
 *Enter::CommitGlobalAppSwitcher()
 *NumpadEnter::CommitGlobalAppSwitcher()
 Esc::CancelGlobalAppSwitcher()
