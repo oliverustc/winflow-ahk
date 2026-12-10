@@ -5,7 +5,17 @@ GlobalSwitcherNormalizePath(path) {
     return StrLower(path)
 }
 
-GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0) {
+GlobalSwitcherIsExcludedProcess(processName) {
+    static excluded := Map(
+        "shellexperiencehost.exe", true,
+        "searchhost.exe", true,
+        "startmenuexperiencehost.exe", true,
+        "textinputhost.exe", true
+    )
+    return excluded.Has(StrLower(processName))
+}
+
+GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0, processName := "") {
     if !IsBasicSwitcherWindowEligible(hwnd)
         return false
 
@@ -37,11 +47,9 @@ GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0) {
                 return false
         }
 
-        processName := StrLower(WinGetProcessName(winTitle))
-        if processName = "shellexperiencehost.exe"
-            || processName = "searchhost.exe"
-            || processName = "startmenuexperiencehost.exe"
-            || processName = "textinputhost.exe"
+        if processName = ""
+            processName := WinGetProcessName(winTitle)
+        if GlobalSwitcherIsExcludedProcess(processName)
             return false
     } catch {
         return false
@@ -53,27 +61,46 @@ GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0) {
 GetGlobalSwitcherApps() {
     apps := []
     indexes := Map()
+    pidCache := Map()
     currentDesktop := 0
     try currentDesktop := VD.getCurrentDesktopNum()
 
     ; WinGetList 的结果按系统 Z 序排列，正好可作为 MRU 的近似顺序。
     for hwnd in WinGetList() {
-        if !GlobalSwitcherIsWindowEligible(hwnd, currentDesktop)
+        if !IsBasicSwitcherWindowEligible(hwnd)
             continue
 
         winTitle := "ahk_id " hwnd
         try {
             pid := WinGetPID(winTitle)
-            processPath := ProcessGetPath(pid)
-            processName := WinGetProcessName(winTitle)
+            if pidCache.Has(pid) {
+                proc := pidCache[pid]
+            } else {
+                proc := {
+                    Name: WinGetProcessName(winTitle),
+                    Path: ProcessGetPath(pid)
+                }
+                pidCache[pid] := proc
+            }
+
+            if !GlobalSwitcherIsWindowEligible(hwnd, currentDesktop, proc.Name)
+                continue
+
+            processPath := proc.Path
+            processName := proc.Name
+            title := Trim(WinGetTitle(winTitle))
             key := GlobalSwitcherNormalizePath(processPath)
             if key = ""
                 key := StrLower(processName) ":" pid
             ; 传统 UWP 窗口都由 ApplicationFrameHost 承载，不能按宿主路径合并。
             if StrLower(processName) = "applicationframehost.exe"
-                key .= ":" StrLower(Trim(WinGetTitle(winTitle)))
+                key .= ":" StrLower(title)
 
-            window := CreateSwitcherWindowRecord(hwnd)
+            window := CreateSwitcherWindowRecord(hwnd, {
+                Title: title,
+                ProcessPath: processPath,
+                ProcessName: processName
+            })
 
             if indexes.Has(key) {
                 apps[indexes[key]].Windows.Push(window)

@@ -16,7 +16,7 @@ ShowGlobalAppSwitcher(direction := 1) {
 
     originHwnd := WinExist("A")
     apps := GetGlobalSwitcherApps()
-    if apps.Length < 2 {
+    if apps.Length = 0 || (apps.Length = 1 && apps[1].Windows.Length < 2) {
         Send "!{Tab}"
         return
     }

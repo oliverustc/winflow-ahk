@@ -25,17 +25,24 @@ IsBasicSwitcherWindowEligible(hwnd) {
     return true
 }
 
-CreateSwitcherWindowRecord(hwnd) {
+CreateSwitcherWindowRecord(hwnd, preloaded := 0) {
     winTitle := "ahk_id " hwnd
-    pid := WinGetPID(winTitle)
-    processPath := ProcessGetPath(pid)
-    processName := WinGetProcessName(winTitle)
+    if IsObject(preloaded) {
+        title := preloaded.Title
+        processPath := preloaded.ProcessPath
+        processName := preloaded.ProcessName
+    } else {
+        pid := WinGetPID(winTitle)
+        processPath := ProcessGetPath(pid)
+        processName := WinGetProcessName(winTitle)
+        title := Trim(WinGetTitle(winTitle))
+    }
     desktop := GetWindowDesktopInfo(hwnd)
     isMinimized := WinGetMinMax(winTitle) = -1
 
     return {
         Hwnd: hwnd,
-        Title: Trim(WinGetTitle(winTitle)),
+        Title: title,
         ProcessPath: processPath,
         ProcessName: processName,
         DesktopNum: desktop.Num,

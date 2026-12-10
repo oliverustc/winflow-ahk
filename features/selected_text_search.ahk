@@ -24,10 +24,13 @@ UrlEncode(text) {
 }
 
 ; 复制当前选区，并在读取完成后恢复包括图片和富文本在内的完整剪贴板。
-GetSelectedText(timeoutSeconds := 0.8) {
+GetSelectedText(timeoutSeconds := 0.3) {
     savedClipboard := ClipboardAll()
 
     try {
+        ; 等待触发热键的 Alt 释放，避免与 ^c 叠加触发目标应用的快捷键或菜单栏。
+        KeyWait "LAlt", "T0.25"
+        KeyWait "RAlt", "T0.25"
         A_Clipboard := ""
         Send "^c"
         if !ClipWait(timeoutSeconds)
@@ -60,7 +63,7 @@ IsSelectedTextSearchAllowed(*) {
             return false
 
         processName := StrLower(WinGetProcessName("A"))
-        sensitiveProcesses := Map(
+        static sensitiveProcesses := Map(
             "1password.exe", true,
             "bitwarden.exe", true,
             "keepass.exe", true,

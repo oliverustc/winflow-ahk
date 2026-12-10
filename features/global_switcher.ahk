@@ -27,7 +27,7 @@ class GlobalAppSwitcher {
         this.Apps := apps
         this.OriginHwnd := originHwnd
         this.SelectedAppIndex := this.GetInitialIndex(direction)
-        this.SelectedWindowIndex := 1
+        this.SelectedWindowIndex := this.GetInitialWindowIndex(direction)
         this.Closed := false
         this.PreviewOpen := false
         this.FocusLayer := "previews"
@@ -81,6 +81,12 @@ class GlobalAppSwitcher {
         return direction > 0 ? 2 : this.Apps.Length
     }
 
+    GetInitialWindowIndex(direction) {
+        if this.Apps.Length = 1 && this.Apps[1].Windows.Length > 1
+            return direction > 0 ? 2 : this.Apps[1].Windows.Length
+        return 1
+    }
+
     BuildMainGui() {
         global GLOBAL_SWITCHER_VISIBLE_APP_COUNT
         configuredCount := Max(1, Round(GLOBAL_SWITCHER_VISIBLE_APP_COUNT))
@@ -124,22 +130,30 @@ class GlobalAppSwitcher {
             index := A_Index
             app := this.Apps[this.VisibleStart + index - 1]
             x := this.Padding + this.IconAreaOffset + (index - 1) * this.ItemWidth
-            y := this.Padding + 5
+            y := this.Padding + 10
             if index > this.IconControls.Length {
                 ; 图片和文字备用图标分别保留，避免控件类型改变时重建 GUI。
                 picture := this.Window.AddPicture("x0 y0 w50 h50 Hidden")
                 fallback := this.Window.AddText("x0 y0 w50 h50 Hidden Center 0x200 Background" this.Theme.Footer)
                 fallback.SetFont("s20 Bold c" this.Theme.Header, "Segoe UI Variable Text")
+                SetRoundedControl(fallback.Hwnd, 10)
                 this.IconControls.Push({Picture: picture, Fallback: fallback, Key: ""})
                 badge := this.Window.AddText("x0 y0 w22 h22 Hidden Center 0x200 Background" this.Theme.Window)
                 badge.SetFont("s8 Bold c" this.Theme.Header, "Segoe UI Variable Text")
+                SetRoundedControl(badge.Hwnd, 11)
                 this.BadgeControls.Push(badge)
             }
             slot := this.IconControls[index]
             slot.Picture.Move(x + 13, y, this.IconSize, this.IconSize)
             slot.Fallback.Move(x + 13, y, this.IconSize, this.IconSize)
             if slot.Key != app.Key {
-                handle := GlobalSwitcherGetIcon(app.ProcessPath, Max(32, Round(this.IconSize * this.DpiScale)))
+                sampleHwnd := app.Windows.Length ? app.Windows[1].Hwnd : 0
+                handle := GlobalSwitcherGetIcon(
+                    app.ProcessPath,
+                    Max(32, Round(this.IconSize * this.DpiScale)),
+                    sampleHwnd,
+                    app.Key
+                )
                 slot.HasIcon := false
                 if handle {
                     try {
@@ -152,12 +166,10 @@ class GlobalAppSwitcher {
             }
             slot.Picture.Visible := slot.HasIcon
             slot.Fallback.Visible := !slot.HasIcon
-            SetRoundedControl(slot.Fallback.Hwnd, 10)
             badge := this.BadgeControls[index]
-            badge.Move(x + 48, y + 38)
+            badge.Move(x + 48, y + 32)
             badge.Text := app.Windows.Length
             badge.Visible := app.Windows.Length > 1
-            SetRoundedControl(badge.Hwnd, 11)
         }
         for index, slot in this.IconControls {
             if index <= this.VisibleCount
@@ -244,6 +256,10 @@ class GlobalAppSwitcher {
     Move(direction) {
         if this.Closed || this.Apps.Length = 0
             return
+        if this.Apps.Length = 1 {
+            this.MovePreview(direction)
+            return
+        }
 
         next := this.SelectedAppIndex + direction
         while next < 1

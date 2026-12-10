@@ -3,20 +3,62 @@
 
 global GLOBAL_SWITCHER_ICON_CACHE := Map()
 
-GlobalSwitcherGetIcon(processPath, size := 50) {
+GlobalSwitcherExtractWindowIcon(hwnd) {
+    if !hwnd
+        return 0
+    iconHandle := 0
+    for iconType in [1, 2, 0] { ; ICON_BIG, ICON_SMALL2, ICON_SMALL
+        result := 0
+        if DllCall(
+            "user32\SendMessageTimeoutW",
+            "Ptr", hwnd,
+            "UInt", 0x007F, ; WM_GETICON
+            "UPtr", iconType,
+            "Ptr", 0,
+            "UInt", 0x0002, ; SMTO_ABORTIFHUNG
+            "UInt", 80,
+            "UPtr*", &result,
+            "Ptr"
+        ) && result {
+            iconHandle := result
+            break
+        }
+    }
+    if !iconHandle {
+        try iconHandle := DllCall(
+            "user32\GetClassLongPtrW",
+            "Ptr", hwnd,
+            "Int", -14, ; GCL_HICON
+            "UPtr"
+        )
+    }
+    if !iconHandle
+        return 0
+    ; 复制一份独立句柄供缓存托管，避免销毁目标窗口自身持有的 HICON。
+    return DllCall("user32\CopyIcon", "Ptr", iconHandle, "Ptr")
+}
+
+GlobalSwitcherGetIcon(processPath, size := 50, sampleHwnd := 0, cacheKey := "") {
     global GLOBAL_SWITCHER_ICON_CACHE
-    key := GlobalSwitcherNormalizePath(processPath) ":" size
+    normalizedPath := GlobalSwitcherNormalizePath(processPath)
+    key := (cacheKey != "" ? cacheKey : normalizedPath) ":" size
     if GLOBAL_SWITCHER_ICON_CACHE.Has(key)
         return GLOBAL_SWITCHER_ICON_CACHE[key]
 
     iconHandle := 0
-    try iconHandle := LoadPicture(
-        processPath,
-        "Icon1 w" size " h" size,
-        &imageType
-    )
-    if iconHandle
-        GLOBAL_SWITCHER_ICON_CACHE[key] := iconHandle
+    isUwpHost := InStr(normalizedPath, "\applicationframehost.exe") > 0
+    if !isUwpHost && processPath != "" {
+        try iconHandle := LoadPicture(
+            processPath,
+            "Icon1 w" size " h" size,
+            &imageType
+        )
+    }
+    if !iconHandle && sampleHwnd
+        iconHandle := GlobalSwitcherExtractWindowIcon(sampleHwnd)
+
+    ; 包含 0 值的负缓存，避免每次 Alt+Tab 重复尝试加载失败的图标。
+    GLOBAL_SWITCHER_ICON_CACHE[key] := iconHandle
     return iconHandle
 }
 

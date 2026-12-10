@@ -107,6 +107,7 @@ class AppWindowSwitcher {
         this.AppConfig := appConfig
         this.AppWindows := appWindows
         this.SelectedIndex := 1
+        this.PreviousSelectedIndex := 0
         this.Closed := false
         this.Cards := []
         this.Thumbnails := []
@@ -448,9 +449,12 @@ class AppWindowSwitcher {
         while index > count
             index -= count
 
+        prevIndex := this.PreviousSelectedIndex
         this.SelectedIndex := index
-        for cardIndex, card in this.Cards
-            this.StyleCard(card, cardIndex = index)
+        this.PreviousSelectedIndex := index
+        if prevIndex >= 1 && prevIndex <= count && prevIndex != index
+            this.StyleCard(this.Cards[prevIndex], false)
+        this.StyleCard(this.Cards[index], true)
         this.ShowSelectionOutline(this.Cards[index])
     }
 
@@ -471,7 +475,7 @@ class AppWindowSwitcher {
         card.Title.SetFont("c" titleColor)
         card.Meta.SetFont("c" metaColor)
 
-        for control in card.Controls
+        for control in [card.Footer, card.Index, card.Title, card.Meta]
             WinRedraw "ahk_id " control.Hwnd
     }
 
