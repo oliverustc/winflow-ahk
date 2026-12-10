@@ -19,6 +19,3 @@ thunderbird := USER_APP_PATHS["thunderbird"]
 tortoisesvn := USER_APP_PATHS["tortoisesvn"]
 zotero := USER_APP_PATHS["zotero"]
 
-/* 通用功能 */
-; 将快捷方式解析为真实程序路径，以便准确区分 Chrome 和 Chromium 等同名进程。
-

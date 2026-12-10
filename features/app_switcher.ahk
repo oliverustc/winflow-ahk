@@ -59,12 +59,13 @@ ToggleApp(launchTarget, applicationName := "应用", configKey := "") {
     RunApplication(launchTarget, applicationName, configKey)
 }
 
-CreateMultiWindowApp(name, launchTarget, newWindowArgs) {
+CreateMultiWindowApp(name, launchTarget, newWindowArgs, configKey := "") {
     return {
         Name: name,
         LaunchTarget: launchTarget,
         ExecutablePath: ResolveLaunchExecutable(launchTarget),
-        NewWindowArgs: newWindowArgs
+        NewWindowArgs: newWindowArgs,
+        ConfigKey: configKey
     }
 }
 
@@ -86,10 +87,14 @@ GetAppWindows(appConfig) {
 }
 
 LaunchNewAppWindow(appConfig) {
+    if appConfig.ExecutablePath = "" {
+        RunApplication("", appConfig.Name, appConfig.ConfigKey)
+        return
+    }
     command := Format('"{1}"', appConfig.ExecutablePath)
     if appConfig.NewWindowArgs != ""
         command .= " " appConfig.NewWindowArgs
-    RunApplication(command, appConfig.Name)
+    RunApplication(command, appConfig.Name, appConfig.ConfigKey)
 }
 
 ActivateAppWindow(appWindow) {
@@ -553,7 +558,7 @@ ShowAppWindowSwitcher(appConfig) {
 
     appWindows := GetAppWindows(appConfig)
     if appWindows.Length = 0 {
-        RunApplication(appConfig.LaunchTarget, appConfig.Name)
+        RunApplication(appConfig.LaunchTarget, appConfig.Name, appConfig.ConfigKey)
         return
     }
 

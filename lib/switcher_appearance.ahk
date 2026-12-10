@@ -204,12 +204,3 @@ ApplyWindowSwitcherBackdrop(hwnd, isDark) {
     }
 }
 
-ApplyDarkControlTheme(controlHwnd) {
-    try DllCall(
-        "uxtheme\SetWindowTheme",
-        "Ptr", controlHwnd,
-        "Str", "DarkMode_Explorer",
-        "Ptr", 0
-    )
-}
-

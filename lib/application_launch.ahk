@@ -12,7 +12,7 @@ RunApplication(command, applicationName, configKey := "") {
         )
         hint := configKey = ""
             ? "请检查应用是否仍然安装。"
-            : "请检查 config/user_config.ahk 中的 `"" configKey "`" 配置。"
+            : "请检查 config/user_config.local.ahk 中的 `"" configKey "`" 配置。"
         MsgBox(
             applicationName " 启动失败。`n`n"
                 . "命令：" command "`n"

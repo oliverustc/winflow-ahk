@@ -27,12 +27,6 @@ CapsLock & f::VD.MoveWindowToDesktopNum("A", 4)
 #!Left::VD.MoveWindowToRelativeDesktopNum("A", -1).follow()
 #!Right::VD.MoveWindowToRelativeDesktopNum("A", 1).follow()
 
-; 回到包含指定窗口的桌面。可按需替换为常用程序的 WinTitle。
-#NumpadMult::{
-    VD.goToDesktopOfWindow("VD.ahk examples WinTitle")
-    ; VD.goToDesktopOfWindow("ahk_exe code.exe")
-}
-
 ; 创建或删除桌面。
 !NumpadAdd::VD.createDesktop(true)
 #NumpadAdd::VD.createDesktop(false)

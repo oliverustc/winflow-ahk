@@ -6,13 +6,13 @@
 #Include %A_ScriptDir%\features\selected_text_search.ahk
 
 multiWindowApps := Map(
-    "zen", CreateMultiWindowApp("Zen Browser", zen, "-new-window about:blank"),
-    "firefox", CreateMultiWindowApp("Firefox", firefox, "-new-window about:blank"),
-    "chrome", CreateMultiWindowApp("Chrome", chrome, "--new-window"),
-    "chromium", CreateMultiWindowApp("Chromium", chromium, "--new-window"),
-    "edge", CreateMultiWindowApp("Microsoft Edge", edge, "--new-window"),
-    "vscode", CreateMultiWindowApp("Visual Studio Code", vscode, "--new-window"),
-    "vscodium", CreateMultiWindowApp("VSCodium", vscodium, "--new-window")
+    "zen", CreateMultiWindowApp("Zen Browser", zen, "-new-window about:blank", "zen"),
+    "firefox", CreateMultiWindowApp("Firefox", firefox, "-new-window about:blank", "firefox"),
+    "chrome", CreateMultiWindowApp("Chrome", chrome, "--new-window", "chrome"),
+    "chromium", CreateMultiWindowApp("Chromium", chromium, "--new-window", "chromium"),
+    "edge", CreateMultiWindowApp("Microsoft Edge", edge, "--new-window", "edge"),
+    "vscode", CreateMultiWindowApp("Visual Studio Code", vscode, "--new-window", "vscode"),
+    "vscodium", CreateMultiWindowApp("VSCodium", vscodium, "--new-window", "vscodium")
 )
 
 RegisterConfiguredHotkey(name, callback) {
@@ -20,6 +20,14 @@ RegisterConfiguredHotkey(name, callback) {
     hotkeyName := USER_HOTKEYS[name]
     if hotkeyName != ""
         Hotkey hotkeyName, callback
+}
+
+ShowActiveWindowClass() {
+    try {
+        MsgBox WinGetClass("A")
+    } catch {
+        MsgBox "当前没有活动窗口。", "窗口类名", "Iconi"
+    }
 }
 
 RegisterApplicationHotkeys() {
@@ -41,7 +49,7 @@ RegisterApplicationHotkeys() {
     RegisterConfiguredHotkey("tortoisesvn", (*) => ToggleApp(tortoisesvn, "TortoiseSVN", "tortoisesvn"))
     RegisterConfiguredHotkey("zotero", (*) => ToggleApp(zotero, "Zotero", "zotero"))
     RegisterConfiguredHotkey("debian", (*) => RunApplication(debian, "Debian", "debian"))
-    RegisterConfiguredHotkey("show_window_class", (*) => MsgBox(WinGetClass("A")))
+    RegisterConfiguredHotkey("show_window_class", (*) => ShowActiveWindowClass())
     RegisterConfiguredHotkey(
         "toggle_terminal",
         (*) => ToggleWindow(
