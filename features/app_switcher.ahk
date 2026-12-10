@@ -138,7 +138,7 @@ class AppWindowSwitcher {
             "+AlwaysOnTop -Caption +ToolWindow",
             appConfig.Name " · 窗口选择器"
         )
-        this.Window.BackColor := this.Theme.Window
+        this.Window.BackColor := GetWindowSwitcherBackColor(this.Theme)
         this.Window.MarginX := 28
         this.Window.MarginY := 22
         this.Window.OnEvent("Close", ObjBindMethod(this, "Close"))
@@ -319,10 +319,12 @@ class AppWindowSwitcher {
     }
 
     Show() {
+        global GLOBAL_SWITCHER_ANIMATION_DURATION_MS
         this.Window.Show(
             "w" this.WindowWidth " h" this.WindowHeight " Center"
         )
         ApplyWindowSwitcherBackdrop(this.Window.Hwnd, this.Theme.IsDark)
+        StartWindowFadeIn(this.Window.Hwnd, Min(75, GLOBAL_SWITCHER_ANIMATION_DURATION_MS), this.Theme.IsDark)
         this.CreateCardOutlines()
         this.CreateSelectionOutline()
         this.RegisterThumbnails()
@@ -347,29 +349,41 @@ class AppWindowSwitcher {
     }
 
     CreateCardOutlines() {
+        dpi := DllCall("user32\GetDpiForWindow", "Ptr", this.Window.Hwnd, "UInt")
+        scale := dpi > 0 ? dpi / 96 : 1
         for card in this.Cards {
-            outline := Gui(
-                "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner"
-                    this.Window.Hwnd
+            outline := CreateFluentOutlineWindow(this.Window.Hwnd)
+            RenderFluentOutline(
+                outline.Hwnd,
+                this.CardWidth,
+                this.CardHeight,
+                this.Theme.Border,
+                1.25,
+                11,
+                0,
+                0xA0,
+                scale
             )
-            outline.BackColor := this.Theme.Border
-            outline.Show("Hide w" this.CardWidth " h" this.CardHeight)
-            SetRoundedWindowBorder(outline.Hwnd, 2, 11)
             this.PositionOutline(outline, card)
             this.CardOutlines.Push(outline)
         }
     }
 
     CreateSelectionOutline() {
-        this.SelectionOutline := Gui(
-            "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner"
-                this.Window.Hwnd
+        dpi := DllCall("user32\GetDpiForWindow", "Ptr", this.Window.Hwnd, "UInt")
+        scale := dpi > 0 ? dpi / 96 : 1
+        this.SelectionOutline := CreateFluentOutlineWindow(this.Window.Hwnd)
+        RenderFluentOutline(
+            this.SelectionOutline.Hwnd,
+            this.CardWidth,
+            this.CardHeight,
+            this.Theme.Accent,
+            2.4,
+            11,
+            0x0C,
+            0xF0,
+            scale
         )
-        this.SelectionOutline.BackColor := this.Theme.Accent
-        this.SelectionOutline.Show(
-            "Hide w" this.CardWidth " h" this.CardHeight
-        )
-        SetRoundedWindowBorder(this.SelectionOutline.Hwnd, 4, 11)
     }
 
     ShowSelectionOutline(card) {
@@ -394,12 +408,11 @@ class AppWindowSwitcher {
                 "UInt"
             )
             scale := dpi > 0 ? dpi / 96 : 1
-            outline.Show(
-                "x" (clientX + Round(card.X * scale))
-                    " y" (clientY + Round(card.Y * scale))
-                    " w" this.CardWidth
-                    " h" this.CardHeight
-                    " NoActivate"
+            PositionFluentOutline(
+                outline.Hwnd,
+                clientX + Round(card.X * scale),
+                clientY + Round(card.Y * scale),
+                true
             )
         }
     }

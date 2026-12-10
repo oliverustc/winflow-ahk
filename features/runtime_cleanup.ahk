@@ -8,6 +8,7 @@ CleanupAutoHotkeyResources(exitReason, exitCode) {
     if IsObject(activeGlobalAppSwitcher)
         try activeGlobalAppSwitcher.Close()
     try DestroyGlobalSwitcherIconCache()
+    try ShutdownSwitcherGdiPlus()
 }
 
 OnExit CleanupAutoHotkeyResources

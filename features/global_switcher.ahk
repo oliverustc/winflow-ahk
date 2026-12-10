@@ -61,6 +61,7 @@ class GlobalAppSwitcher {
         this.PreviewGui := 0
         this.LeftOverflowControl := 0
         this.RightOverflowControl := 0
+        this.OverflowIcons := []
         this.FocusWatcher := ObjBindMethod(this, "WatchFocus")
         this.ReleaseWatcher := ObjBindMethod(this, "WatchAltRelease")
         this.FocusCheckReadyAt := 0
@@ -117,7 +118,7 @@ class GlobalAppSwitcher {
             "+AlwaysOnTop -Caption +ToolWindow",
             "全局应用切换器"
         )
-        this.Window.BackColor := this.Theme.Window
+        this.Window.BackColor := GetWindowSwitcherBackColor(this.Theme)
         this.Window.MarginX := 0
         this.Window.MarginY := 0
         this.Window.OnEvent("Escape", ObjBindMethod(this, "Cancel"))
@@ -138,10 +139,14 @@ class GlobalAppSwitcher {
                 fallback.SetFont("s20 Bold c" this.Theme.Header, "Segoe UI Variable Text")
                 SetRoundedControl(fallback.Hwnd, 10)
                 this.IconControls.Push({Picture: picture, Fallback: fallback, Key: ""})
-                badge := this.Window.AddText("x0 y0 w22 h22 Hidden Center 0x200 Background" this.Theme.Window)
+                badge := this.Window.AddText("x0 y0 w22 h22 Hidden Center 0x200 Background" this.Theme.Footer)
                 badge.SetFont("s8 Bold c" this.Theme.Header, "Segoe UI Variable Text")
                 SetRoundedControl(badge.Hwnd, 11)
                 this.BadgeControls.Push(badge)
+                for control in [picture, fallback, badge] {
+                    control.OnEvent("Click", ObjBindMethod(this, "OnIconClick", index))
+                    control.OnEvent("DoubleClick", ObjBindMethod(this, "OnIconDoubleClick", index))
+                }
             }
             slot := this.IconControls[index]
             slot.Picture.Move(x + 13, y, this.IconSize, this.IconSize)
@@ -181,13 +186,44 @@ class GlobalAppSwitcher {
     }
 
     BuildOverflowIndicators() {
-        if !IsObject(this.LeftOverflowControl)
-            this.LeftOverflowControl := this.AddOverflowIndicator(this.Padding, "〈")
-        if !IsObject(this.RightOverflowControl)
-            this.RightOverflowControl := this.AddOverflowIndicator(this.Padding, "〉")
+        pillWidth := 26
+        pillHeight := 44
+        pillY := this.Padding + 1 + Floor((68 - pillHeight) / 2)
+        leftX := this.Padding + Floor((this.OverflowWidth - pillWidth) / 2)
+        rightX := this.Padding + this.IconAreaOffset + this.VisibleCount * this.ItemWidth
+            + Floor((this.OverflowWidth - pillWidth) / 2)
+
+        if !IsObject(this.LeftOverflowControl) {
+            this.LeftOverflowControl := this.AddOverflowIndicator(leftX, pillY, pillWidth, pillHeight, -1)
+            this.LeftOverflowControl.OnEvent("Click", (*) => this.Move(-1))
+        }
+        if !IsObject(this.RightOverflowControl) {
+            this.RightOverflowControl := this.AddOverflowIndicator(rightX, pillY, pillWidth, pillHeight, 1)
+            this.RightOverflowControl.OnEvent("Click", (*) => this.Move(1))
+        }
+        this.LeftOverflowControl.Move(leftX, pillY)
         this.LeftOverflowControl.Visible := this.HasPreviousApps
-        this.RightOverflowControl.Move(this.Padding + this.IconAreaOffset + this.VisibleCount * this.ItemWidth)
+        this.RightOverflowControl.Move(rightX, pillY)
         this.RightOverflowControl.Visible := this.HasNextApps
+    }
+
+    OnIconClick(slotIndex, *) {
+        appIndex := this.VisibleStart + slotIndex - 1
+        this.SelectAppIndex(appIndex)
+    }
+
+    OnIconDoubleClick(slotIndex, *) {
+        appIndex := this.VisibleStart + slotIndex - 1
+        this.SelectAppIndex(appIndex)
+        this.Commit()
+    }
+
+    OnPreviewCardClick(slotIndex, *) {
+        if this.Closed || slotIndex < 1 || slotIndex > this.PreviewCards.Length
+            return
+        this.SelectedWindowIndex := slotIndex
+        this.UpdatePreviewSelection()
+        this.Commit()
     }
 
     RefreshMainGui() {
@@ -198,24 +234,32 @@ class GlobalAppSwitcher {
             physicalWidth := Round(this.MainWidth * this.DpiScale)
             this.MainX := this.WorkArea.Left + Floor((this.WorkArea.Right - this.WorkArea.Left - physicalWidth) / 2)
             this.Window.Show("x" this.MainX " y" this.MainY " w" this.MainWidth " h" this.MainHeight " NoActivate")
-            SetRoundedControl(this.Window.Hwnd, 13)
             this.UpdateSelection()
         } finally {
             Critical previousCritical
         }
     }
 
-    AddOverflowIndicator(x, symbol) {
+    AddOverflowIndicator(x, y, width, height, direction) {
+        hIcon := CreateFluentChevronIcon(direction, width, height, this.Theme.IsDark, this.DpiScale)
+        if hIcon {
+            this.OverflowIcons.Push(hIcon)
+            control := this.Window.AddPicture(
+                "x" x " y" y " w" width " h" height " Hidden BackgroundTrans",
+                "HICON:*" hIcon
+            )
+            return control
+        }
         control := this.Window.AddText(
-            "x" x " y" (this.Padding - 9) " w" this.OverflowWidth
-                " h" (this.ItemHeight + 4) " Center 0x200 Background" this.Theme.Window,
-            symbol
+            "x" x " y" y " w" width " h" height " Hidden Center 0x200 BackgroundTrans",
+            direction < 0 ? "‹" : "›"
         )
-        control.SetFont("s40 Norm c" this.Theme.Header, "Segoe UI Symbol")
+        control.SetFont("s18 Norm c" this.Theme.Header, "Segoe UI Variable Text")
         return control
     }
 
     Show() {
+        global GLOBAL_SWITCHER_ANIMATION_DURATION_MS
         physicalWidth := Round(this.MainWidth * this.DpiScale)
         physicalHeight := Round(this.MainHeight * this.DpiScale)
         centerX := this.WorkArea.Left
@@ -231,7 +275,7 @@ class GlobalAppSwitcher {
                 " w" this.MainWidth " h" this.MainHeight
         )
         ApplyWindowSwitcherBackdrop(this.Window.Hwnd, this.Theme.IsDark)
-        SetRoundedControl(this.Window.Hwnd, 13)
+        StartWindowFadeIn(this.Window.Hwnd, Min(75, GLOBAL_SWITCHER_ANIMATION_DURATION_MS), this.Theme.IsDark)
         this.CreateSelectionOutline()
         this.UpdateSelection()
         ; 选中应用时立即展示它的全部窗口，无需再按一次辅助快捷键。
@@ -244,13 +288,8 @@ class GlobalAppSwitcher {
     }
 
     CreateSelectionOutline() {
-        this.SelectionOutline := Gui(
-            "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner"
-                this.Window.Hwnd
-        )
-        this.SelectionOutline.BackColor := this.Theme.Accent
-        this.SelectionOutline.Show("Hide w68 h68")
-        SetRoundedWindowBorder(this.SelectionOutline.Hwnd, 3, 12)
+        this.SelectionOutline := CreateFluentOutlineWindow(this.Window.Hwnd)
+        this.RenderOutline(this.SelectionOutline, 68, 68)
     }
 
     Move(direction) {
@@ -361,12 +400,14 @@ class GlobalAppSwitcher {
             previewWidth := columns * cardWidth + (columns - 1) * gap + 24
             previewHeight := rows * cardHeight + (rows - 1) * gap + 24
 
+            createdPreviewGui := false
             if !IsObject(this.PreviewGui) {
+                createdPreviewGui := true
                 this.PreviewGui := Gui(
                     "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner" this.Window.Hwnd,
                     app.Name " 窗口"
                 )
-                this.PreviewGui.BackColor := this.Theme.Window
+                this.PreviewGui.BackColor := GetWindowSwitcherBackColor(this.Theme)
                 this.PreviewGui.MarginX := 0
                 this.PreviewGui.MarginY := 0
                 ApplyWindowSwitcherBackdrop(this.PreviewGui.Hwnd, this.Theme.IsDark)
@@ -384,10 +425,13 @@ class GlobalAppSwitcher {
                 if index > this.PreviewSlots.Length {
                     placeholder := this.PreviewGui.AddText("x0 y0 w1 h1 Center 0x200 Background" this.Theme.Preview)
                     placeholder.SetFont("s9 c" this.Theme.PlaceholderText, "Segoe UI Variable Text")
+                    hit := this.PreviewGui.AddText("x0 y0 w1 h1 BackgroundTrans", "")
                     footer := this.PreviewGui.AddText("x0 y0 w1 h1 Background" this.Theme.Footer)
                     title := this.PreviewGui.AddText("x0 y0 w1 h1 0x200 0x4000 Background" this.Theme.Footer)
                     title.SetFont("s9 c" this.Theme.Title, "Segoe UI Variable Text")
-                    this.PreviewSlots.Push({Placeholder: placeholder, Footer: footer, Title: title, Thumbnail: 0, SourceHwnd: 0})
+                    for control in [placeholder, hit, footer, title]
+                        control.OnEvent("Click", ObjBindMethod(this, "OnPreviewCardClick", index))
+                    this.PreviewSlots.Push({Placeholder: placeholder, Hit: hit, Footer: footer, Title: title, Thumbnail: 0, SourceHwnd: 0})
                 }
                 card := this.PreviewSlots[index]
                 x := 12 + Mod(index - 1, columns) * (cardWidth + gap)
@@ -403,10 +447,12 @@ class GlobalAppSwitcher {
                 card.PreviewHeight := innerHeight - 8
                 card.SourceHwnd := window.Hwnd
                 card.Placeholder.Move(x + 3, y + 3, cardWidth - 6, innerHeight - 6)
+                card.Hit.Move(x + 3, y + 3, cardWidth - 6, innerHeight - 6)
                 card.Footer.Move(x + 3, y + innerHeight, cardWidth - 6, 38)
                 card.Title.Move(x + 13, y + innerHeight + 3, cardWidth - 26, 32)
                 card.Title.Text := window.Title
                 card.Placeholder.Text := window.State = "已最小化" ? "窗口已最小化" : "正在载入预览…"
+                card.Hit.Visible := true
                 card.Footer.Visible := true
                 card.Title.Visible := true
                 if oldThumbnails.Has(window.Hwnd) {
@@ -427,6 +473,7 @@ class GlobalAppSwitcher {
                 if index <= count
                     continue
                 slot.Placeholder.Visible := false
+                slot.Hit.Visible := false
                 slot.Footer.Visible := false
                 slot.Title.Visible := false
                 slot.SourceHwnd := 0
@@ -448,12 +495,16 @@ class GlobalAppSwitcher {
                 "x" this.PreviewX " y" this.PreviewY
                     " w" previewWidth " h" previewHeight " NoActivate"
             )
-            SetRoundedControl(this.PreviewGui.Hwnd, 13)
+            if createdPreviewGui {
+                global GLOBAL_SWITCHER_ANIMATION_DURATION_MS
+                StartWindowFadeIn(this.PreviewGui.Hwnd, Min(75, GLOBAL_SWITCHER_ANIMATION_DURATION_MS), this.Theme.IsDark)
+            }
             this.RegisterPreviewThumbnails(app)
             if !IsObject(this.PreviewOutline)
                 this.CreatePreviewOutline()
+            else
+                this.ResetOutlineAnimation(this.PreviewAnimation)
             this.UpdatePreviewSelection()
-            this.UpdateFocusVisuals()
         } finally {
             Critical previousCritical
         }
@@ -486,14 +537,24 @@ class GlobalAppSwitcher {
 
 
     CreatePreviewOutline() {
-        this.PreviewOutline := Gui(
-            "+AlwaysOnTop -Caption +ToolWindow +E0x08000000 +Owner"
-                this.Window.Hwnd
-        )
-        this.PreviewOutline.BackColor := this.Theme.Accent
+        this.PreviewOutline := CreateFluentOutlineWindow(this.Window.Hwnd)
         card := this.PreviewCards[1]
-        this.PreviewOutline.Show("Hide w" card.Width " h" card.Height)
-        SetRoundedWindowBorder(this.PreviewOutline.Hwnd, 3, 11)
+        this.RenderOutline(this.PreviewOutline, card.Width, card.Height)
+    }
+
+    RenderOutline(outline, width, height) {
+        isPreview := outline = this.PreviewOutline
+        RenderFluentOutline(
+            outline.Hwnd,
+            width,
+            height,
+            this.Theme.Accent,
+            isPreview ? 2.2 : 2.0,
+            isPreview ? 11 : 12,
+            isPreview ? 0x08 : 0x22,
+            0xF0,
+            this.DpiScale
+        )
     }
 
     MovePreview(direction) {
@@ -591,25 +652,22 @@ class GlobalAppSwitcher {
             animation.TargetY := targetY
             animation.Outline := outline
             SetTimer animation.Timer, 0
-            outline.Show(
-                "x" Round(targetX) " y" Round(targetY)
-                    " w" width " h" height " NoActivate"
-            )
             animation.Width := width
             animation.Height := height
-            SetRoundedWindowBorder(outline.Hwnd, 3, outline = this.PreviewOutline ? 11 : 12)
+            this.RenderOutline(outline, width, height)
+            PositionFluentOutline(outline.Hwnd, targetX, targetY, true)
             return
         }
 
         if !animation.HasOwnProp("Width") || animation.Width != width || animation.Height != height {
             animation.Width := width
             animation.Height := height
-            outline.Show("w" width " h" height " NoActivate")
-            SetRoundedWindowBorder(outline.Hwnd, 3, outline = this.PreviewOutline ? 11 : 12)
+            this.RenderOutline(outline, width, height)
         }
 
         if animation.TargetX = targetX && animation.TargetY = targetY {
-            try outline.Show("NoActivate")
+            if !animation.Active
+                PositionFluentOutline(outline.Hwnd, targetX, targetY, true)
             return
         }
 
@@ -861,6 +919,9 @@ class GlobalAppSwitcher {
             try this.SelectionOutline.Destroy()
         this.SelectionOutline := 0
         try this.Window.Destroy()
+        for hIcon in this.OverflowIcons
+            try DllCall("user32\DestroyIcon", "Ptr", hIcon)
+        this.OverflowIcons := []
         if clearGlobal && IsObject(activeGlobalAppSwitcher)
             && activeGlobalAppSwitcher = this
             activeGlobalAppSwitcher := 0
