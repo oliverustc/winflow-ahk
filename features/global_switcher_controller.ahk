@@ -3,11 +3,15 @@
 #Include %A_ScriptDir%\features\global_switcher.ahk
 
 ShowGlobalAppSwitcher(direction := 1) {
-    global activeGlobalAppSwitcher, activeAppWindowSwitcher
+    global activeGlobalAppSwitcher, activeAppWindowSwitcher, activeVirtualDesktopPanel
     if IsSet(activeAppWindowSwitcher)
         && IsObject(activeAppWindowSwitcher)
         && !activeAppWindowSwitcher.Closed
         activeAppWindowSwitcher.Close()
+    if IsSet(activeVirtualDesktopPanel)
+        && IsObject(activeVirtualDesktopPanel)
+        && !activeVirtualDesktopPanel.Closed
+        activeVirtualDesktopPanel.Close()
 
     if IsGlobalAppSwitcherOpen() {
         activeGlobalAppSwitcher.Move(direction)
