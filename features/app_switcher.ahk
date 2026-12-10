@@ -17,18 +17,22 @@ ResolveLaunchExecutable(launchTarget) {
 }
 
 IsWindowFromExecutable(hwnd, executablePath) {
-    if !hwnd
+    if !hwnd || executablePath = ""
         return false
 
     try {
         windowPath := ProcessGetPath(WinGetPID("ahk_id " hwnd))
-        return StrLower(windowPath) = StrLower(executablePath)
+        return windowPath != "" && StrLower(windowPath) = StrLower(executablePath)
     }
     return false
 }
 
 FindWindowByExecutable(executablePath) {
+    if executablePath = ""
+        return 0
     for hwnd in WinGetList() {
+        if !IsBasicSwitcherWindowEligible(hwnd)
+            continue
         if IsWindowFromExecutable(hwnd, executablePath)
             return hwnd
     }
@@ -66,11 +70,13 @@ CreateMultiWindowApp(name, launchTarget, newWindowArgs) {
 
 GetAppWindows(appConfig) {
     appWindows := []
+    if appConfig.ExecutablePath = ""
+        return appWindows
 
     for hwnd in WinGetList() {
-        if !IsWindowFromExecutable(hwnd, appConfig.ExecutablePath)
-            continue
         if !IsBasicSwitcherWindowEligible(hwnd)
+            continue
+        if !IsWindowFromExecutable(hwnd, appConfig.ExecutablePath)
             continue
 
         try appWindows.Push(CreateSwitcherWindowRecord(hwnd))
@@ -530,7 +536,12 @@ class AppWindowSwitcher {
 }
 
 ShowAppWindowSwitcher(appConfig) {
-    global activeAppWindowSwitcher
+    global activeAppWindowSwitcher, activeGlobalAppSwitcher
+
+    if IsSet(activeGlobalAppSwitcher)
+        && IsObject(activeGlobalAppSwitcher)
+        && !activeGlobalAppSwitcher.Closed
+        activeGlobalAppSwitcher.Close()
 
     if IsObject(activeAppWindowSwitcher) && !activeAppWindowSwitcher.Closed {
         if activeAppWindowSwitcher.AppConfig.ExecutablePath = appConfig.ExecutablePath {

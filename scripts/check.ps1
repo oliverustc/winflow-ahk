@@ -195,6 +195,8 @@ try {
         $localConfigText = ''
     }
     $normalizedLocalConfigText = $localConfigText.Replace([string][char]13, '')
+    # Merge AHK v2 leading-dot continuation lines so multiline expressions are parsed as one line.
+    $normalizedLocalConfigText = [regex]::Replace($normalizedLocalConfigText, '\n[ \t]*\.[ \t]+', ' . ')
     $scalarAssignments = @{}
     $scalarMatches = [regex]::Matches(
         $configText,
@@ -226,7 +228,7 @@ try {
         $hotkeys = Get-LiteralMap (Get-MapBlock $configText 'USER_HOTKEYS') 'USER_HOTKEYS'
         foreach ($override in [regex]::Matches(
             $normalizedLocalConfigText,
-            'USER_HOTKEYS\["([^"]+)"\][ \t]*:=[ \t]*"([^"]*)"'
+            '(?m)^[ \t]*USER_HOTKEYS\["([^"]+)"\][ \t]*:=[ \t]*"([^"]*)"'
         )) {
             $overrideKey = [string]$override.Groups.Item(1).Value
             if (-not $hotkeys.Contains($overrideKey)) {
@@ -250,7 +252,7 @@ try {
         }
         foreach ($override in [regex]::Matches(
             $normalizedLocalConfigText,
-            'USER_APP_PATHS\["([^"]+)"\][ \t]*:=[ \t]*([^\r\n]+)'
+            '(?m)^[ \t]*USER_APP_PATHS\["([^"]+)"\][ \t]*:=[ \t]*([^\r\n]+)'
         )) {
             $overrideKey = [string]$override.Groups.Item(1).Value
             if (-not $appExpressions.Contains($overrideKey)) {

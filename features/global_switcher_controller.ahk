@@ -3,7 +3,12 @@
 #Include %A_ScriptDir%\features\global_switcher.ahk
 
 ShowGlobalAppSwitcher(direction := 1) {
-    global activeGlobalAppSwitcher
+    global activeGlobalAppSwitcher, activeAppWindowSwitcher
+    if IsSet(activeAppWindowSwitcher)
+        && IsObject(activeAppWindowSwitcher)
+        && !activeAppWindowSwitcher.Closed
+        activeAppWindowSwitcher.Close()
+
     if IsGlobalAppSwitcherOpen() {
         activeGlobalAppSwitcher.Move(direction)
         return
