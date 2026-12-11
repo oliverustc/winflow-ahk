@@ -248,7 +248,7 @@ VdRenderDesktopPreviewIcon(desktop, monitors, logicalW, logicalH, isDark, dpiSca
                         ; 在微缩窗口中央绘制应用图标
                         iconSz := Min(Round(16 * dpiScale), Floor(Min(ww, wh) * 0.58))
                         if iconSz >= 8 {
-                            appIcon := GlobalSwitcherGetIcon(win.ProcessPath, 24, win.Hwnd, win.AppKey)
+                            appIcon := GlobalSwitcherGetIcon(win.ProcessPath, Max(32, Round(iconSz)), win.Hwnd, win.AppKey)
                             if appIcon {
                                 iconBmp := 0
                                 if DllCall("gdiplus\GdipCreateBitmapFromHICON", "Ptr", appIcon, "Ptr*", &iconBmp, "Int") = 0 && iconBmp {
@@ -969,7 +969,7 @@ class VirtualDesktopPanel {
                     y := this.AppBarPadding + 10
 
                     if slotIdx > this.AppSlots.Length {
-                        pic := this.AppBarGui.AddPicture("x0 y0 w" this.AppIconSize " h" this.AppIconSize " Hidden BackgroundTrans")
+                        pic := this.AppBarGui.AddPicture("x0 y0 w" this.AppIconSize " h" this.AppIconSize " Hidden")
                         fb := this.AppBarGui.AddText("x0 y0 w" this.AppIconSize " h" this.AppIconSize " Hidden Center 0x200 Background" this.Theme.Index)
                         fb.SetFont("s18 Bold c" this.Theme.Header, "Segoe UI Variable Text")
                         badge := this.AppBarGui.AddText("x0 y0 w20 h18 Hidden Center 0x200 Background" this.Theme.Index)
@@ -984,7 +984,12 @@ class VirtualDesktopPanel {
                     slot := this.AppSlots[slotIdx]
                     slot.Picture.Move(x, y, this.AppIconSize, this.AppIconSize)
                     slot.Fallback.Move(x, y, this.AppIconSize, this.AppIconSize)
-                    handle := GlobalSwitcherGetIcon(app.ProcessPath, this.AppIconSize, app.SampleHwnd, app.Key)
+                    handle := GlobalSwitcherGetIcon(
+                        app.ProcessPath,
+                        Max(32, Round(this.AppIconSize * this.DpiScale)),
+                        app.SampleHwnd,
+                        app.Key
+                    )
                     if handle {
                         slot.Picture.Value := "HICON:*" handle
                         slot.Picture.Visible := true
@@ -1279,7 +1284,12 @@ class VirtualDesktopPanel {
     }
 
     ShowPreviewSlotFallback(slot, win, desktopNum, cx, cy, cardWidth, innerH) {
-        bigIconHandle := GlobalSwitcherGetIcon(win.ProcessPath, 44, win.Hwnd, win.AppKey)
+        bigIconHandle := GlobalSwitcherGetIcon(
+            win.ProcessPath,
+            Max(32, Round(44 * this.DpiScale)),
+            win.Hwnd,
+            win.AppKey
+        )
         if bigIconHandle {
             slot.BigIcon.Move(
                 cx + Floor((cardWidth - 44) / 2),
