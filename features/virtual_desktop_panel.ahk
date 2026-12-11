@@ -367,9 +367,12 @@ class VirtualDesktopPanel {
         this.Snapshot := snapshot
         this.Desktops := snapshot.Desktops
         this.OriginHwnd := snapshot.OriginHwnd
+        this.InitialMode := (initialMode = "strip") ? "strip" : "overview"
         this.SelectedDesktopIndex := Min(Max(1, snapshot.CurrentNum), this.Desktops.Length)
         this.SelectedAppIndex := 1
         this.SelectedWindowIndex := 1
+        this.PreviewPageSize := 8
+        this.PreviewPageStart := 1
         ; 三层焦点："desktops" -> "apps"（按 Space 展开第 3 层） -> "windows"（按 j/↓ 深入具体窗口）
         this.FocusLayer := "desktops"
         this.AppPreviewExpanded := false
@@ -440,6 +443,7 @@ class VirtualDesktopPanel {
         this.PreviewAnimation.Timer := ObjBindMethod(this, "AnimateOutline", this.PreviewAnimation)
 
         this.FocusWatcher := ObjBindMethod(this, "WatchFocus")
+        this.RefreshTimer := 0
         this.FocusCheckReadyAt := 0
 
         this.Theme := GetWindowSwitcherTheme()
@@ -464,9 +468,20 @@ class VirtualDesktopPanel {
         this.PositionAndShowDesktopStrip(true)
         this.CreateDesktopOutline()
         this.UpdateDesktopSelection()
-        this.BuildAndShowAppBar(true)
+        if this.InitialMode = "overview"
+            this.BuildAndShowAppBar(true)
         this.FocusCheckReadyAt := A_TickCount + 180
         SetTimer this.FocusWatcher, 60
+    }
+
+    ShouldShowAppBar() {
+        return this.InitialMode = "overview" || this.AppPreviewExpanded
+    }
+
+    HideAppBar() {
+        this.HideAppOutline()
+        if IsObject(this.AppBarGui)
+            try this.AppBarGui.Hide()
     }
 
     GetSelectedDesktop() {
@@ -747,7 +762,14 @@ class VirtualDesktopPanel {
             return "h/l 选桌面 · Space 选应用并展开窗口 · Enter 切桌面 · 1-9 直达 · m/M 移窗 · n 新建 · x 删除 · r 改名"
         if this.FocusLayer = "apps"
             return "Alt+h/l 或 h/l 选应用 · j/↓ 选具体窗口 · Enter 跨桌面直达 · q 关闭 · k/↑ 或 Space 返回桌面"
-        return "Alt+h/j/k/l 或 h/j/k/l 选窗口 · Enter 跨桌面直达 · q 关闭窗口 · k/↑ 返回应用 · Space 返回桌面"
+        app := this.GetSelectedApp()
+        pageHint := ""
+        if IsObject(app) && app.Windows.Length > this.PreviewPageSize {
+            curPage := Floor((this.SelectedWindowIndex - 1) / this.PreviewPageSize) + 1
+            totalPages := Ceil(app.Windows.Length / this.PreviewPageSize)
+            pageHint := " · 第 " curPage "/" totalPages " 页"
+        }
+        return "Alt+h/j/k/l 或 h/j/k/l 选窗口 · Enter 跨桌面直达 · q 关闭窗口 · k/↑ 返回应用 · Space 返回桌面" pageHint
     }
 
     UpdateHintBarText() {
@@ -1076,7 +1098,10 @@ class VirtualDesktopPanel {
         try {
             windows := app.Windows
             count := windows.Length
-            maxDisplay := Min(count, 8)
+            this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), count)
+            pageSize := this.PreviewPageSize
+            this.PreviewPageStart := Floor((this.SelectedWindowIndex - 1) / pageSize) * pageSize + 1
+            maxDisplay := Min(pageSize, count - this.PreviewPageStart + 1)
             gap := 12
             cardWidth := maxDisplay = 1 ? 380 : 300
             cardHeight := 196
@@ -1114,7 +1139,7 @@ class VirtualDesktopPanel {
 
             Loop maxDisplay {
                 idx := A_Index
-                win := windows[idx]
+                win := windows[this.PreviewPageStart + idx - 1]
                 if idx > this.PreviewSlots.Length {
                     placeholder := this.PreviewGui.AddText("x0 y0 w1 h1 Background" this.Theme.Preview)
                     bigIcon := this.PreviewGui.AddPicture("x0 y0 w44 h44 BackgroundTrans")
@@ -1245,8 +1270,9 @@ class VirtualDesktopPanel {
                     this.Thumbnails.Push(slot.Thumbnail)
             }
 
-            this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), this.PreviewCards.Length)
+            this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), count)
             this.UpdatePreviewSelection()
+            this.UpdateHintBarText()
         } finally {
             Critical previousCritical
         }
@@ -1301,8 +1327,16 @@ class VirtualDesktopPanel {
         if !IsObject(this.PreviewOutline)
             this.PreviewOutline := CreateFluentOutlineWindow(this.PreviewGui.Hwnd)
 
-        this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), this.PreviewCards.Length)
-        card := this.PreviewCards[this.SelectedWindowIndex]
+        app := this.GetSelectedApp()
+        totalWindows := IsObject(app) ? app.Windows.Length : this.PreviewCards.Length
+        this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), totalWindows)
+        slotIdx := this.SelectedWindowIndex - this.PreviewPageStart + 1
+        if slotIdx < 1 || slotIdx > this.PreviewCards.Length {
+            this.ResetOutlineAnimation(this.PreviewAnimation)
+            this.ShowAppWindowPreviews(false)
+            return
+        }
+        card := this.PreviewCards[slotIdx]
         try WinGetClientPos(&clientX, &clientY, &clientW, &clientH, "ahk_id " this.PreviewGui.Hwnd)
         catch
             return
@@ -1397,7 +1431,8 @@ class VirtualDesktopPanel {
     ResetOutlineAnimation(animation) {
         animation.Active := false
         animation.Initialized := false
-        SetTimer animation.Timer, 0
+        if animation.HasOwnProp("Timer") && animation.Timer
+            SetTimer animation.Timer, 0
     }
 
     ; =========================================================================
@@ -1418,7 +1453,10 @@ class VirtualDesktopPanel {
             this.AppPreviewExpanded := true
             this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), desktop.Apps.Length)
             this.SelectedWindowIndex := 1
+            this.PreviewPageStart := 1
             this.UpdateDesktopSelection()
+            if this.InitialMode = "strip"
+                this.BuildAndShowAppBar(true)
             this.UpdateAppSelection()
             this.ResetOutlineAnimation(this.PreviewAnimation)
             this.ShowAppWindowPreviews(true)
@@ -1426,11 +1464,13 @@ class VirtualDesktopPanel {
             return
         }
 
-        ; 再次按 Space：收起第 3 层，回到第 1 层桌面条。
+        ; 再次按 Space：收起第 3 层，回到第 1 层桌面条（strip 模式同步收起第 2 层图标条）。
         this.FocusLayer := "desktops"
         this.AppPreviewExpanded := false
         this.HideAppOutline()
         this.HideAppWindowPreviews()
+        if this.InitialMode = "strip"
+            this.HideAppBar()
         this.UpdateDesktopSelection()
         this.UpdateHintBarText()
     }
@@ -1453,11 +1493,15 @@ class VirtualDesktopPanel {
                 return
             }
         }
-        if this.FocusLayer = "windows" && this.PreviewCards.Length > 0 {
+        if this.FocusLayer = "windows" {
+            app := this.GetSelectedApp()
+            totalWindows := IsObject(app) ? app.Windows.Length : 0
+            if totalWindows = 0
+                return
             nextIdx := this.SelectedWindowIndex + delta
             if nextIdx < 1
-                nextIdx := this.PreviewCards.Length
-            else if nextIdx > this.PreviewCards.Length
+                nextIdx := totalWindows
+            else if nextIdx > totalWindows
                 nextIdx := 1
             this.SelectedWindowIndex := nextIdx
             this.UpdatePreviewSelection()
@@ -1486,7 +1530,8 @@ class VirtualDesktopPanel {
         }
         this.UpdateDesktopSelection()
         this.ResetOutlineAnimation(this.AppAnimation)
-        this.BuildAndShowAppBar(false)
+        if this.ShouldShowAppBar()
+            this.BuildAndShowAppBar(false)
         if this.AppPreviewExpanded {
             this.ResetOutlineAnimation(this.PreviewAnimation)
             this.ShowAppWindowPreviews(false)
@@ -1533,9 +1578,11 @@ class VirtualDesktopPanel {
                 return
             }
             if this.FocusLayer = "apps" {
-                if this.PreviewCards.Length > 0 {
+                app := this.GetSelectedApp()
+                totalWindows := IsObject(app) ? app.Windows.Length : 0
+                if totalWindows > 0 {
                     this.FocusLayer := "windows"
-                    this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), this.PreviewCards.Length)
+                    this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), totalWindows)
                     this.UpdateAppSelection()
                     this.UpdatePreviewSelection()
                     this.UpdateHintBarText()
@@ -1543,8 +1590,10 @@ class VirtualDesktopPanel {
                 return
             }
             if this.FocusLayer = "windows" {
+                app := this.GetSelectedApp()
+                totalWindows := IsObject(app) ? app.Windows.Length : 0
                 nextIdx := this.SelectedWindowIndex + this.PreviewColumns
-                if nextIdx <= this.PreviewCards.Length {
+                if nextIdx <= totalWindows {
                     this.SelectedWindowIndex := nextIdx
                     this.UpdatePreviewSelection()
                 }
@@ -1571,6 +1620,8 @@ class VirtualDesktopPanel {
             this.AppPreviewExpanded := false
             this.HideAppOutline()
             this.HideAppWindowPreviews()
+            if this.InitialMode = "strip"
+                this.HideAppBar()
             this.UpdateDesktopSelection()
             this.UpdateHintBarText()
         }
@@ -1589,7 +1640,8 @@ class VirtualDesktopPanel {
             this.PositionAndShowDesktopStrip(false)
             this.ResetOutlineAnimation(this.DesktopAnimation)
             this.UpdateDesktopSelection()
-            this.BuildAndShowAppBar(false)
+            if this.ShouldShowAppBar()
+                this.BuildAndShowAppBar(false)
             return
         }
         if this.FocusLayer = "apps" {
@@ -1605,18 +1657,25 @@ class VirtualDesktopPanel {
                 this.ShowAppWindowPreviews(false)
             return
         }
-        if this.FocusLayer = "windows" && this.PreviewCards.Length > 0 {
-            this.SelectedWindowIndex := toEnd ? this.PreviewCards.Length : 1
-            this.UpdatePreviewSelection()
+        if this.FocusLayer = "windows" {
+            app := this.GetSelectedApp()
+            totalWindows := IsObject(app) ? app.Windows.Length : 0
+            if totalWindows > 0 {
+                this.SelectedWindowIndex := toEnd ? totalWindows : 1
+                this.UpdatePreviewSelection()
+            }
         }
     }
 
     SelectNumber(number) {
         if this.Closed || number < 1 || number > 9
             return
-        if this.FocusLayer = "windows" && number <= this.PreviewCards.Length {
-            this.SelectedWindowIndex := number
-            this.Commit()
+        if this.FocusLayer = "windows" {
+            app := this.GetSelectedApp()
+            if IsObject(app) && number <= app.Windows.Length {
+                this.SelectedWindowIndex := number
+                this.Commit()
+            }
             return
         }
         if this.FocusLayer = "apps" {
@@ -1651,7 +1710,8 @@ class VirtualDesktopPanel {
         this.SelectedWindowIndex := 1
         this.UpdateDesktopSelection()
         this.ResetOutlineAnimation(this.AppAnimation)
-        this.BuildAndShowAppBar(false)
+        if this.ShouldShowAppBar()
+            this.BuildAndShowAppBar(false)
         if this.AppPreviewExpanded {
             this.ResetOutlineAnimation(this.PreviewAnimation)
             this.ShowAppWindowPreviews(false)
@@ -1697,7 +1757,7 @@ class VirtualDesktopPanel {
         if this.Closed || cardIndex < 1 || cardIndex > this.PreviewCards.Length
             return
         this.FocusLayer := "windows"
-        this.SelectedWindowIndex := cardIndex
+        this.SelectedWindowIndex := this.PreviewPageStart + cardIndex - 1
         this.Commit()
     }
 
@@ -1767,10 +1827,39 @@ class VirtualDesktopPanel {
     RemoveSelectedDesktop() {
         if this.Closed || this.Desktops.Length <= 1
             return
-        targetNum := this.GetSelectedDesktop().Num
-        fallbackNum := targetNum > 1 ? targetNum - 1 : 2
-        try VD.removeDesktop(targetNum, fallbackNum)
-        this.RefreshSnapshot(Min(targetNum, this.Desktops.Length - 1))
+        targetDesktop := this.GetSelectedDesktop()
+        liveCount := 1
+        try liveCount := Max(1, VD.getCount())
+        if liveCount <= 1 {
+            this.RefreshSnapshot(1)
+            return
+        }
+
+        ; 删除前按虚拟桌面稳定 GUID 重新核对位置，防止后台删除导致旧序号误删相邻桌面。
+        resolvedNum := 0
+        liveIds := GetVirtualDesktopIds()
+        if targetDesktop.Id != "" && liveIds.Length = liveCount {
+            for idx, desktopId in liveIds {
+                if desktopId = targetDesktop.Id {
+                    resolvedNum := idx
+                    break
+                }
+            }
+            if resolvedNum = 0 {
+                this.RefreshSnapshot(Min(targetDesktop.Num, liveCount))
+                return
+            }
+        } else {
+            if liveCount != this.Desktops.Length {
+                this.RefreshSnapshot(Min(targetDesktop.Num, liveCount))
+                return
+            }
+            resolvedNum := targetDesktop.Num
+        }
+
+        fallbackNum := resolvedNum > 1 ? resolvedNum - 1 : 2
+        try VD.removeDesktop(resolvedNum, fallbackNum)
+        this.RefreshSnapshot(Min(resolvedNum, liveCount - 1))
     }
 
     RenameSelectedDesktop() {
@@ -1807,12 +1896,16 @@ class VirtualDesktopPanel {
         idx := Min(Max(1, this.SelectedWindowIndex), app.Windows.Length)
         win := app.Windows[idx]
         try DllCall("user32\PostMessageW", "Ptr", win.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int")
-        SetTimer ObjBindMethod(this, "RefreshSnapshot", this.SelectedDesktopIndex), -180
+        if this.RefreshTimer
+            SetTimer this.RefreshTimer, 0
+        this.RefreshTimer := ObjBindMethod(this, "RefreshSnapshot", this.SelectedDesktopIndex)
+        SetTimer this.RefreshTimer, -180
     }
 
     RefreshSnapshot(keepDesktopIndex := 0) {
         if this.Closed
             return
+        this.RefreshTimer := 0
         this.Snapshot := GetVirtualDesktopSnapshot(this.OriginHwnd)
         this.Monitors := this.Snapshot.Monitors
         this.Desktops := this.Snapshot.Desktops
@@ -1824,6 +1917,7 @@ class VirtualDesktopPanel {
             this.AppPreviewExpanded := false
             this.SelectedAppIndex := 1
             this.SelectedWindowIndex := 1
+            this.PreviewPageStart := 1
         } else {
             this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), desktop.Apps.Length)
         }
@@ -1834,7 +1928,10 @@ class VirtualDesktopPanel {
         this.ResetOutlineAnimation(this.DesktopAnimation)
         this.UpdateDesktopSelection()
         this.ResetOutlineAnimation(this.AppAnimation)
-        this.BuildAndShowAppBar(false)
+        if this.ShouldShowAppBar()
+            this.BuildAndShowAppBar(false)
+        else
+            this.HideAppBar()
         if this.AppPreviewExpanded {
             this.ResetOutlineAnimation(this.PreviewAnimation)
             this.ShowAppWindowPreviews(false)
@@ -1846,14 +1943,16 @@ class VirtualDesktopPanel {
 
     WatchFocus() {
         if this.Closed {
-            SetTimer this.FocusWatcher, 0
+            if this.FocusWatcher
+                SetTimer this.FocusWatcher, 0
             return
         }
         if this.ModalOpen || A_TickCount < this.FocusCheckReadyAt
             return
         active := WinExist("A")
+        ; 失焦时仅关闭面板，不抢回用户刚刚切换过去的目标窗口或新打开的选择器。
         if !this.IsOwnedWindow(active)
-            this.Cancel()
+            this.Close()
     }
 
     IsOwnedWindow(hwnd) {
@@ -1887,10 +1986,19 @@ class VirtualDesktopPanel {
         if this.Closed
             return
         this.Closed := true
-        SetTimer this.FocusWatcher, 0
-        this.ResetOutlineAnimation(this.DesktopAnimation)
-        this.ResetOutlineAnimation(this.AppAnimation)
-        this.ResetOutlineAnimation(this.PreviewAnimation)
+        if this.FocusWatcher {
+            SetTimer this.FocusWatcher, 0
+            this.FocusWatcher := 0
+        }
+        if this.RefreshTimer {
+            SetTimer this.RefreshTimer, 0
+            this.RefreshTimer := 0
+        }
+        for anim in [this.DesktopAnimation, this.AppAnimation, this.PreviewAnimation] {
+            this.ResetOutlineAnimation(anim)
+            anim.Timer := 0
+            anim.Outline := 0
+        }
         for slot in this.PreviewSlots {
             if slot.Thumbnail {
                 UnregisterDwmThumbnail(slot.Thumbnail)
@@ -1911,6 +2019,11 @@ class VirtualDesktopPanel {
         this.PreviewGui := 0
         this.AppBarGui := 0
         this.Window := 0
+        this.Snapshot := 0
+        this.Desktops := []
+        this.Monitors := []
+        this.DesktopCards := []
+        this.PreviewCards := []
     }
 }
 
@@ -1980,7 +2093,10 @@ class VirtualDesktopOsd {
         if this.Closed
             return
         this.Closed := true
-        SetTimer this.HideTimer, 0
+        if this.HideTimer {
+            SetTimer this.HideTimer, 0
+            this.HideTimer := 0
+        }
         if IsObject(this.Window)
             try this.Window.Destroy()
         this.Window := 0

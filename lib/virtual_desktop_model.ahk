@@ -20,6 +20,25 @@ GetVirtualDesktopWallpaperPath(desktopNum) {
     return ""
 }
 
+; 从 Windows 注册表读取虚拟桌面稳定 GUID 列表（每 16 字节对应 32 位十六进制字符串）。
+GetVirtualDesktopIds() {
+    ids := []
+    try {
+        rawHex := RegRead(
+            "HKEY_CURRENT_USER\SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops",
+            "VirtualDesktopIDs",
+            ""
+        )
+        if Type(rawHex) = "String" {
+            rawHex := StrUpper(Trim(rawHex))
+            count := Floor(StrLen(rawHex) / 32)
+            Loop count
+                ids.Push(SubStr(rawHex, (A_Index - 1) * 32 + 1, 32))
+        }
+    }
+    return ids
+}
+
 GetVirtualDesktopMonitors() {
     monitors := []
     count := Max(1, MonitorGetCount())
@@ -97,12 +116,14 @@ GetVirtualDesktopSnapshot(originHwnd := 0) {
         currentDesktop := 1
 
     monitors := GetVirtualDesktopMonitors()
+    desktopIds := GetVirtualDesktopIds()
 
     desktops := []
     desktopAppIndexes := []
     Loop desktopCount {
         desktops.Push({
             Num: A_Index,
+            Id: (A_Index <= desktopIds.Length ? desktopIds[A_Index] : ""),
             Name: GetVirtualDesktopDisplayName(A_Index),
             WallpaperPath: GetVirtualDesktopWallpaperPath(A_Index),
             IsCurrent: (A_Index = currentDesktop),

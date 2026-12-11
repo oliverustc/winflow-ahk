@@ -40,7 +40,8 @@ GetActiveFolderPath() {
         activeTabHwnd := 0
         try activeTabHwnd := ControlGetHwnd("ShellTabWindowClass1", "ahk_id " activeHwnd)
 
-        fallbackPath := ""
+        candidatePaths := []
+        seenCandidates := Map()
         for explorerWindow in ComObject("Shell.Application").Windows {
             try {
                 if explorerWindow.HWND != activeHwnd
@@ -52,8 +53,13 @@ GetActiveFolderPath() {
                             throw Error("当前标签页不是有效的文件系统目录。")
                         return folderPath
                     }
-                    if fallbackPath = ""
-                        fallbackPath := folderPath
+                    if folderPath != "" {
+                        key := StrLower(folderPath)
+                        if !seenCandidates.Has(key) {
+                            seenCandidates[key] := true
+                            candidatePaths.Push(folderPath)
+                        }
+                    }
                 } else {
                     if folderPath = "" || !DirExist(folderPath)
                         throw Error("当前窗口不是有效的文件系统目录。")
@@ -65,11 +71,13 @@ GetActiveFolderPath() {
                     throw err
             }
         }
-        if fallbackPath != "" {
-            if !DirExist(fallbackPath)
+        if candidatePaths.Length = 1 {
+            if !DirExist(candidatePaths[1])
                 throw Error("当前窗口不是有效的文件系统目录。")
-            return fallbackPath
+            return candidatePaths[1]
         }
+        if candidatePaths.Length > 1
+            throw Error("无法识别当前资源管理器活动标签页。")
     }
 
     throw Error("无法取得当前资源管理器目录。")
