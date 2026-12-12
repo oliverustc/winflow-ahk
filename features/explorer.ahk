@@ -83,6 +83,14 @@ GetActiveFolderPath() {
     throw Error("无法取得当前资源管理器目录。")
 }
 
+; Windows 命令行解析会把闭合双引号前的反斜杠视为转义符（例如 "C:\" 会被解析为 C:"），
+; 需将末尾连续反斜杠翻倍并转义内部双引号。
+QuoteWindowsCommandArg(arg) {
+    escaped := RegExReplace(arg, '(\\*)"', '$1$1\"')
+    escaped := RegExReplace(escaped, '(\\+)$', '$1$1')
+    return '"' escaped '"'
+}
+
 OpenTerminalHere() {
     global wt
     try {
@@ -96,7 +104,7 @@ OpenTerminalHere() {
         return
     }
     RunApplication(
-        Format('"{1}" -d "{2}"', wt, folderPath),
+        Format('"{1}" -d {2}', wt, QuoteWindowsCommandArg(folderPath)),
         "Windows Terminal",
         "terminal"
     )
@@ -116,7 +124,7 @@ OpenVSCodeHere() {
         return
     }
     RunApplication(
-        Format('"{1}" "{2}"', executablePath, folderPath),
+        Format('"{1}" {2}', executablePath, QuoteWindowsCommandArg(folderPath)),
         "Visual Studio Code",
         "vscode"
     )
