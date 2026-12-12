@@ -115,6 +115,7 @@ class AppWindowSwitcher {
         this.SelectionOutline := 0
         this.FocusWatcher := ObjBindMethod(this, "CloseWhenFocusLost")
         this.FocusCheckReadyAt := 0
+        this.RefreshTimer := 0
         this.Theme := GetWindowSwitcherTheme()
 
         count := appWindows.Length
@@ -177,8 +178,8 @@ class AppWindowSwitcher {
         this.Window.AddText(
             "x28 y" footerY " w" this.ContentWidth " h24 Center 0x200"
                 " BackgroundTrans",
-            "← →  /  H J K L  选择     1–9  直达     Enter  打开"
-                "     N  新建     Esc  取消"
+            "← → ↑ ↓ / H J K L  选择     1–9  直达     Enter  打开"
+                "     Q  关闭     N  新建     Esc  取消"
         )
 
         this.WindowHeight := footerY + 48
@@ -496,11 +497,57 @@ class AppWindowSwitcher {
         this.Select(this.SelectedIndex + delta)
     }
 
+    MoveVertical(delta) {
+        count := this.AppWindows.Length
+        if count = 0
+            return
+        if this.Rows <= 1 {
+            this.Move(delta)
+            return
+        }
+        target := this.SelectedIndex + delta * this.Columns
+        if target < 1 {
+            col := Mod(this.SelectedIndex - 1, this.Columns)
+            lastRowStart := (this.Rows - 1) * this.Columns + 1
+            target := Min(count, lastRowStart + col)
+        } else if target > count {
+            col := Mod(this.SelectedIndex - 1, this.Columns)
+            target := Min(count, col + 1)
+        }
+        this.Select(target)
+    }
+
+    MoveToBoundary(toEnd := false) {
+        count := this.AppWindows.Length
+        if count = 0
+            return
+        this.Select(toEnd ? count : 1)
+    }
+
     SelectNumber(index) {
         if index > this.AppWindows.Length
             return
         this.Select(index)
         this.ActivateSelected()
+    }
+
+    CloseSelectedWindow() {
+        if this.Closed || this.SelectedIndex > this.AppWindows.Length
+            return
+
+        appWindow := this.AppWindows[this.SelectedIndex]
+        if !DllCall("user32\PostMessageW", "Ptr", appWindow.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int") {
+            errorCode := A_LastError
+            message := errorCode = 5
+                ? "系统拒绝关闭请求。请以管理员权限运行脚本后重试。"
+                : "关闭请求失败。窗口可能已关闭，或应用无法响应。"
+            TrayTip message, this.AppConfig.Name " · 窗口选择器", 2
+            return
+        }
+        if this.RefreshTimer
+            SetTimer this.RefreshTimer, 0
+        this.RefreshTimer := ObjBindMethod(this, "Refresh")
+        SetTimer this.RefreshTimer, -180
     }
 
     ActivateSelected(*) {
@@ -543,6 +590,10 @@ class AppWindowSwitcher {
 
         this.Closed := true
         SetTimer this.FocusWatcher, 0
+        if this.RefreshTimer {
+            SetTimer this.RefreshTimer, 0
+            this.RefreshTimer := 0
+        }
         this.UnregisterThumbnails()
         if IsObject(this.SelectionOutline)
             try this.SelectionOutline.Destroy()
@@ -558,12 +609,18 @@ class AppWindowSwitcher {
 }
 
 ShowAppWindowSwitcher(appConfig) {
-    global activeAppWindowSwitcher, activeGlobalAppSwitcher
+    global activeAppWindowSwitcher, activeGlobalAppSwitcher, activeVirtualDesktopPanel
 
     if IsSet(activeGlobalAppSwitcher)
         && IsObject(activeGlobalAppSwitcher)
         && !activeGlobalAppSwitcher.Closed
         activeGlobalAppSwitcher.Close()
+    if IsSet(activeVirtualDesktopPanel)
+        && IsObject(activeVirtualDesktopPanel)
+        && !activeVirtualDesktopPanel.Closed
+        activeVirtualDesktopPanel.Close()
+    if IsSet(CloseHotkeyCheatsheetIfOpen)
+        CloseHotkeyCheatsheetIfOpen()
 
     if IsObject(activeAppWindowSwitcher) && !activeAppWindowSwitcher.Closed {
         if activeAppWindowSwitcher.AppConfig.ExecutablePath = appConfig.ExecutablePath {
@@ -592,6 +649,25 @@ MoveAppWindowSwitcher(delta) {
     global activeAppWindowSwitcher
     if IsAppWindowSwitcherOpen()
         activeAppWindowSwitcher.Move(delta)
+}
+
+MoveAppWindowSwitcherVertical(delta) {
+    global activeAppWindowSwitcher
+    if IsAppWindowSwitcherOpen()
+        activeAppWindowSwitcher.MoveVertical(delta)
+}
+
+MoveAppWindowSwitcherBoundary(toEnd := false) {
+    global activeAppWindowSwitcher
+    if IsAppWindowSwitcherOpen()
+        activeAppWindowSwitcher.MoveToBoundary(toEnd)
+}
+
+CloseAppWindowSwitcherWindow() {
+    global activeAppWindowSwitcher
+    if IsAppWindowSwitcherOpen()
+        activeAppWindowSwitcher.CloseSelectedWindow()
+    KeyWait "q"
 }
 
 ActivateAppWindowSwitcher() {

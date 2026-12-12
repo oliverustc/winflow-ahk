@@ -789,7 +789,7 @@ class VirtualDesktopPanel {
 
     GetHintBarText() {
         if this.SearchMode
-            return "跨桌面搜索：继续输入过滤 · Alt+j/k 或 ↑/↓ 选择 · Enter 直达 · Alt+q 关窗 · Esc 退出搜索"
+            return "跨桌面搜索：继续输入过滤 · Alt+j/k 或 ↑/↓ 选择 · Enter 直达 · Alt+q 关窗 · Esc 关闭面板"
         if this.FocusLayer = "desktops"
             return "直接打字搜索 · Alt+h/l 选桌面 · Space 选应用 · Enter 切桌面 · 1-9 直达 · Alt+m 移窗 · Alt+n 新建 · Alt+x 删除 · Alt+r 改名"
         if this.FocusLayer = "apps"
@@ -2223,7 +2223,7 @@ class VirtualDesktopPanel {
         )
         this.SearchFooterBar := this.SearchGui.AddText(
             "x18 y0 w" (searchWidth - 36) " h24 Hidden Center 0x200 BackgroundTrans",
-            "Alt+j/k 或 ↑/↓ 选择   ·   Enter 跨桌面直达   ·   Alt+q 关闭窗口   ·   Esc 退出搜索"
+            "Alt+j/k 或 ↑/↓ 选择   ·   Enter 跨桌面直达   ·   Alt+q 关闭窗口   ·   Esc 关闭面板"
         )
         this.SearchFooterBar.SetFont("s8 Norm c" this.Theme.Hint, "Segoe UI Variable Text")
     }
