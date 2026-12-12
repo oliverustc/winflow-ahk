@@ -104,7 +104,7 @@ RegisterApplicationHotkeys() {
 RegisterApplicationHotkeys()
 
 ; 应用窗口选择器的临时键盘层。
-#HotIf IsAppWindowSwitcherOpen()
+#HotIf IsAppWindowSwitcherFocused()
 *Left::MoveAppWindowSwitcher(-1)
 *Right::MoveAppWindowSwitcher(1)
 *h::MoveAppWindowSwitcher(-1)

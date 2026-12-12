@@ -360,15 +360,30 @@ class AppWindowSwitcher {
 
     CloseWhenFocusLost() {
         if this.Closed {
-            SetTimer this.FocusWatcher, 0
+            if this.FocusWatcher
+                SetTimer this.FocusWatcher, 0
             return
         }
         if A_TickCount < this.FocusCheckReadyAt
             return
 
         activeHwnd := WinExist("A")
-        if activeHwnd != this.Window.Hwnd
+        if !this.IsOwnedWindow(activeHwnd)
             this.Close()
+    }
+
+    IsOwnedWindow(hwnd) {
+        if !hwnd
+            return false
+        if IsObject(this.Window) && hwnd = this.Window.Hwnd
+            return true
+        if IsObject(this.SelectionOutline) && hwnd = this.SelectionOutline.Hwnd
+            return true
+        for outline in this.CardOutlines {
+            if IsObject(outline) && hwnd = outline.Hwnd
+                return true
+        }
+        return false
     }
 
     CreateCardOutlines() {
@@ -629,7 +644,9 @@ class AppWindowSwitcher {
         if IsObject(activeAppWindowSwitcher)
             && activeAppWindowSwitcher = this
             activeAppWindowSwitcher := 0
-        try this.Window.Destroy()
+        if IsObject(this.Window)
+            try this.Window.Destroy()
+        this.Window := 0
     }
 }
 
@@ -668,6 +685,12 @@ ShowAppWindowSwitcher(appConfig) {
 IsAppWindowSwitcherOpen() {
     global activeAppWindowSwitcher
     return IsObject(activeAppWindowSwitcher) && !activeAppWindowSwitcher.Closed
+}
+
+IsAppWindowSwitcherFocused() {
+    global activeAppWindowSwitcher
+    return IsAppWindowSwitcherOpen()
+        && activeAppWindowSwitcher.IsOwnedWindow(WinExist("A"))
 }
 
 MoveAppWindowSwitcher(delta) {
