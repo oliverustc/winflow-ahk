@@ -255,9 +255,9 @@ try {
         $lineNumber = 0
         foreach ($line in Get-Content -LiteralPath $source.FullName) {
             $lineNumber++
-            if ($line -match '^\s*#Include(?<Optional>\s+\*i)?\s+%A_ScriptDir%\\(.+?)\s*$') {
+            if ($line -match '^\s*#Include(?<Optional>\s+\*i)?\s+%A_ScriptDir%\\(?<Path>.+?)\s*$') {
                 $isOptional = -not [string]::IsNullOrWhiteSpace($Matches.Optional)
-                $relative = $Matches[2] -replace '\\', [IO.Path]::DirectorySeparatorChar
+                $relative = $Matches.Path -replace '\\', [IO.Path]::DirectorySeparatorChar
                 $target = [IO.Path]::GetFullPath((Join-Path $script:RepoRoot $relative))
                 if (-not $target.StartsWith($script:RepoRoot, [StringComparison]::OrdinalIgnoreCase)) {
                     $includeFailures.Add("$($source.Name):$lineNumber escapes repository: $relative")
