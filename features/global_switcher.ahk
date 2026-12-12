@@ -20,11 +20,8 @@ IsGlobalAppSwitcherOpen() {
 }
 IsGlobalAppSwitcherFocused() {
     global activeGlobalAppSwitcher
-    if !IsGlobalAppSwitcherOpen()
-        return false
-    if !activeGlobalAppSwitcher.Pinned
-        return true
-    return activeGlobalAppSwitcher.IsOwnedWindow(WinExist("A"))
+    return IsGlobalAppSwitcherOpen()
+        && activeGlobalAppSwitcher.IsOwnedWindow(WinExist("A"))
 }
 IsGlobalAppSwitcherSearchOpen() {
     global activeGlobalAppSwitcher
@@ -427,6 +424,7 @@ class GlobalAppSwitcher {
     }
 
     Move(direction) {
+        this.FlushPendingSearchFilter()
         if this.Closed || this.Apps.Length = 0
             return
         if this.Apps.Length = 1 {
@@ -1179,14 +1177,18 @@ class GlobalAppSwitcher {
                 return
             }
             changed := false
-            if this.Apps.Length = 0 {
+            if this.AllApps.Length = 0 {
                 this.Close()
                 return
             }
-            this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
-            selectedApp := this.Apps[this.SelectedAppIndex]
-            this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), Max(1, selectedApp.Windows.Length))
-            selectedHwnd := selectedApp.Windows.Length ? selectedApp.Windows[this.SelectedWindowIndex].Hwnd : 0
+            selectedApp := 0
+            selectedHwnd := 0
+            if this.Apps.Length > 0 {
+                this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
+                selectedApp := this.Apps[this.SelectedAppIndex]
+                this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), Max(1, selectedApp.Windows.Length))
+                selectedHwnd := selectedApp.Windows.Length ? selectedApp.Windows[this.SelectedWindowIndex].Hwnd : 0
+            }
             completed := []
             for hwnd in this.PendingCloses {
                 if !DllCall("user32\IsWindow", "Ptr", hwnd, "Int") {
