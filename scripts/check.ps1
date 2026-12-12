@@ -107,6 +107,95 @@ function Resolve-AhkPathExpression {
     return $resolved
 }
 
+function Merge-HotkeyModifierSide {
+    param([string]$Existing, [string]$Incoming)
+    $normalized = if ($Incoming -eq '') { 'ANY' } else { $Incoming }
+    if ($Existing -eq '') { return $normalized }
+    if ($Existing -eq 'ANY' -or $normalized -eq 'ANY') { return 'ANY' }
+    if ($Existing -eq $normalized) { return $Existing }
+    return 'ANY'
+}
+
+function Parse-HotkeySignature {
+    param([string]$HotkeyStr)
+    $raw = $HotkeyStr.Trim()
+    if ($raw -eq '') { return $null }
+
+    if ($raw -match '^\s*([^&]+?)\s*&\s*(.+?)\s*$') {
+        $prefix = ([regex]::Replace($Matches[1].Trim(), '^[~*$]+', '')).ToLowerInvariant()
+        $mainKey = $Matches[2].Trim().ToLowerInvariant()
+        return [pscustomobject]@{
+            IsCombo = $true
+            Prefix = $prefix
+            MainKey = $mainKey
+            Mods = @{}
+        }
+    }
+
+    $mods = @{ Ctrl = ''; Alt = ''; Shift = ''; Win = '' }
+    $idx = 0
+    $len = $raw.Length
+    while ($idx -lt $len) {
+        $ch = $raw.Substring($idx, 1)
+        if ($ch -eq '~' -or $ch -eq '*' -or $ch -eq '$') {
+            $idx++
+            continue
+        }
+        $side = ''
+        if (($ch -eq '<' -or $ch -eq '>') -and ($idx + 1 -lt $len)) {
+            $nextCh = $raw.Substring($idx + 1, 1)
+            if ($nextCh -eq '^' -or $nextCh -eq '!' -or $nextCh -eq '+' -or $nextCh -eq '#') {
+                $side = if ($ch -eq '<') { 'L' } else { 'R' }
+                $ch = $nextCh
+                $idx++
+            }
+        }
+        if ($ch -eq '^') {
+            $mods['Ctrl'] = Merge-HotkeyModifierSide $mods['Ctrl'] $side
+            $idx++
+        } elseif ($ch -eq '!') {
+            $mods['Alt'] = Merge-HotkeyModifierSide $mods['Alt'] $side
+            $idx++
+        } elseif ($ch -eq '+') {
+            $mods['Shift'] = Merge-HotkeyModifierSide $mods['Shift'] $side
+            $idx++
+        } elseif ($ch -eq '#') {
+            $mods['Win'] = Merge-HotkeyModifierSide $mods['Win'] $side
+            $idx++
+        } else {
+            break
+        }
+    }
+
+    $mainKey = $raw.Substring($idx).Trim().ToLowerInvariant()
+    return [pscustomobject]@{
+        IsCombo = $false
+        Prefix = ''
+        MainKey = $mainKey
+        Mods = $mods
+    }
+}
+
+function Test-HotkeyConflict {
+    param([string]$HotkeyA, [string]$HotkeyB)
+    $sigA = Parse-HotkeySignature $HotkeyA
+    $sigB = Parse-HotkeySignature $HotkeyB
+    if ($null -eq $sigA -or $null -eq $sigB) { return $false }
+    if ($sigA.IsCombo -ne $sigB.IsCombo) { return $false }
+    if ($sigA.IsCombo) {
+        return ($sigA.Prefix -eq $sigB.Prefix) -and ($sigA.MainKey -eq $sigB.MainKey)
+    }
+    if ($sigA.MainKey -ne $sigB.MainKey) { return $false }
+    foreach ($modName in @('Ctrl', 'Alt', 'Shift', 'Win')) {
+        $a = $sigA.Mods[$modName]
+        $b = $sigB.Mods[$modName]
+        if ($a -eq '' -and $b -eq '') { continue }
+        if ($a -eq '' -or $b -eq '') { return $false }
+        if ($a -ne $b -and $a -ne 'ANY' -and $b -ne 'ANY') { return $false }
+    }
+    return $true
+}
+
 function Invoke-Git {
     param([string[]]$Arguments, [string]$WorkingDirectory = $script:RepoRoot)
 
@@ -138,9 +227,11 @@ try {
         'features/virtual_desktop_controller.ahk',
         'features/global_switcher.ahk',
         'features/global_switcher_controller.ahk',
+        'features/hotkey_cheatsheet.ahk',
         'features/self_check.ahk',
         'features/tray_menu.ahk',
         'features/runtime_cleanup.ahk',
+        'lib/hotkey_registry.ahk',
         'lib/global_switcher_model.ahk',
         'lib/global_switcher_resources.ahk',
         'lib/virtual_desktop_model.ahk',
@@ -270,42 +361,62 @@ try {
     }
 
     if ($hotkeys.Count -gt 0) {
-        $duplicates = @($hotkeys.GetEnumerator() |
-            Where-Object { $_.Value -ne '' } |
-            Group-Object Value |
-            Where-Object Count -gt 1)
-        if ($duplicates.Count -eq 0) {
-            Add-CheckResult PASS 'Duplicate dynamic hotkeys' 'No duplicate non-empty USER_HOTKEYS values found.'
-        } else {
-            $details = $duplicates | ForEach-Object {
-                "'$($_.Name)' used by $((@($_.Group.Name) -join ', '))"
+        $allGlobalHotkeys = [System.Collections.Generic.List[object]]::new()
+        foreach ($entry in $hotkeys.GetEnumerator()) {
+            if ($entry.Value -ne '') {
+                $allGlobalHotkeys.Add([pscustomobject]@{ Name = $entry.Key; Hotkey = $entry.Value })
             }
-            Add-CheckResult FAIL 'Duplicate dynamic hotkeys' ($details -join '; ')
+        }
+        foreach ($scalarHotkey in @(
+            @{ Name = 'GLOBAL_SWITCHER_FORWARD_HOTKEY'; EnabledKey = 'GLOBAL_APP_SWITCHER_ENABLED' },
+            @{ Name = 'GLOBAL_SWITCHER_BACKWARD_HOTKEY'; EnabledKey = 'GLOBAL_APP_SWITCHER_ENABLED' },
+            @{ Name = 'VIRTUAL_DESKTOP_PANEL_HOTKEY'; EnabledKey = 'VIRTUAL_DESKTOP_PANEL_ENABLED' }
+        )) {
+            $enabled = $scalarAssignments[$scalarHotkey.EnabledKey] -eq 'true'
+            if ($enabled -and $scalarAssignments.ContainsKey($scalarHotkey.Name)) {
+                $val = $scalarAssignments[$scalarHotkey.Name].Trim('"').Replace('``', '`')
+                if ($val -ne '') {
+                    $allGlobalHotkeys.Add([pscustomobject]@{ Name = $scalarHotkey.Name; Hotkey = $val })
+                }
+            }
         }
 
-        $globalStaticHotkeys = [System.Collections.Generic.List[string]]::new()
         $virtualDesktopSource = Get-Content -LiteralPath (
             Join-Path $script:RepoRoot 'features/virtual_desktop_hotkeys.ahk'
         )
         foreach ($line in $virtualDesktopSource) {
             if ($line -match '^\s*([^;\s].*?)::') {
-                $globalStaticHotkeys.Add($Matches[1].Trim().ToLowerInvariant())
+                $allGlobalHotkeys.Add([pscustomobject]@{ Name = 'virtual_desktop_static'; Hotkey = $Matches[1].Trim() })
             }
         }
-        $staticConflicts = @($hotkeys.GetEnumerator() | Where-Object {
-            $_.Value -ne '' -and $globalStaticHotkeys.Contains($_.Value.ToLowerInvariant())
-        })
-        if ($staticConflicts.Count -eq 0) {
-            Add-CheckResult PASS 'Global hotkey conflicts' 'Configured hotkeys do not exactly duplicate virtual desktop global hotkeys.'
+
+        $conflicts = [System.Collections.Generic.List[string]]::new()
+        for ($i = 0; $i -lt $allGlobalHotkeys.Count; $i++) {
+            for ($j = $i + 1; $j -lt $allGlobalHotkeys.Count; $j++) {
+                $a = $allGlobalHotkeys[$i]
+                $b = $allGlobalHotkeys[$j]
+                if (Test-HotkeyConflict $a.Hotkey $b.Hotkey) {
+                    $conflicts.Add("$($a.Name) ($($a.Hotkey)) <-> $($b.Name) ($($b.Hotkey))")
+                }
+            }
+        }
+        if ($conflicts.Count -eq 0) {
+            Add-CheckResult PASS 'Global hotkey conflicts' "Verified $($allGlobalHotkeys.Count) global hotkeys with modifier normalization and side-overlap checks; no conflicts."
         } else {
-            $details = $staticConflicts | ForEach-Object { "$($_.Name) => $($_.Value)" }
-            Add-CheckResult FAIL 'Global hotkey conflicts' ($details -join '; ')
+            Add-CheckResult FAIL 'Global hotkey conflicts' ($conflicts -join '; ')
         }
 
-        $consumers = [regex]::Matches(
-            (Get-Content -LiteralPath (Join-Path $script:RepoRoot 'features/app_hotkeys.ahk') -Raw),
-            'RegisterConfiguredHotkey\(\s*"([^"]+)"'
-        ) | ForEach-Object { $_.Groups[1].Value } | Sort-Object -Unique
+        $consumerSet = [System.Collections.Generic.List[string]]::new()
+        $featureFiles = Get-ChildItem -Path (Join-Path $script:RepoRoot 'features') -File -Filter '*.ahk'
+        foreach ($featureFile in $featureFiles) {
+            $rawContent = Get-Content -LiteralPath $featureFile.FullName -Raw
+            $activeContent = [regex]::Replace($rawContent, '(?ms)/\*.*?\*/', '')
+            $activeContent = [regex]::Replace($activeContent, '(?m)^\s*;.*$', '')
+            foreach ($m in [regex]::Matches($activeContent, 'RegisterConfiguredHotkey\(\s*"([^"]+)"')) {
+                $consumerSet.Add($m.Groups[1].Value)
+            }
+        }
+        $consumers = @($consumerSet | Sort-Object -Unique)
         $missingKeys = @($consumers | Where-Object { -not $hotkeys.Contains($_) })
         if ($missingKeys.Count -eq 0) {
             Add-CheckResult PASS 'Required hotkey keys' 'Every RegisterConfiguredHotkey consumer has a configuration key.'
@@ -341,8 +452,6 @@ try {
         @{ Name = 'GLOBAL_SWITCHER_VISIBLE_APP_COUNT'; Min = 1; Max = 32 },
         @{ Name = 'GLOBAL_SWITCHER_ANIMATION_DURATION_MS'; Min = 0; Max = 1000 },
         @{ Name = 'VIRTUAL_DESKTOP_MIN_COUNT'; Min = 4; Max = 20 },
-        @{ Name = 'VIRTUAL_DESKTOP_RECOVERY_DELETE_DESKTOP'; Min = 2; Max = 20 },
-        @{ Name = 'VIRTUAL_DESKTOP_RECOVERY_FALLBACK_DESKTOP'; Min = 1; Max = 20 },
         @{ Name = 'VIRTUAL_DESKTOP_PANEL_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },
         @{ Name = 'VIRTUAL_DESKTOP_PANEL_HOTKEY'; Pattern = '^".*"$'; Description = 'a quoted string' },
         @{ Name = 'VIRTUAL_DESKTOP_PANEL_MODE'; Pattern = '^"(strip|overview)"$'; Description = '"strip" or "overview"' },
@@ -392,21 +501,6 @@ try {
         }
     } catch {
         Add-CheckResult FAIL 'Global switcher hotkeys' $_.Exception.Message
-    }
-
-    try {
-        $minimumDesktopCount = [int]$scalarAssignments['VIRTUAL_DESKTOP_MIN_COUNT']
-        $deleteDesktop = [int]$scalarAssignments['VIRTUAL_DESKTOP_RECOVERY_DELETE_DESKTOP']
-        $fallbackDesktop = [int]$scalarAssignments['VIRTUAL_DESKTOP_RECOVERY_FALLBACK_DESKTOP']
-        if ($deleteDesktop -eq $fallbackDesktop) {
-            Add-CheckResult FAIL 'Virtual desktop recovery' 'Delete and fallback desktops must be different.'
-        } elseif ($deleteDesktop -gt $minimumDesktopCount -or $fallbackDesktop -gt $minimumDesktopCount) {
-            Add-CheckResult FAIL 'Virtual desktop recovery' 'Recovery desktop numbers must not exceed VIRTUAL_DESKTOP_MIN_COUNT.'
-        } else {
-            Add-CheckResult PASS 'Virtual desktop recovery' 'Delete and fallback desktop settings are consistent.'
-        }
-    } catch {
-        Add-CheckResult FAIL 'Virtual desktop recovery' $_.Exception.Message
     }
 
     if ($appExpressions.Count -gt 0) {

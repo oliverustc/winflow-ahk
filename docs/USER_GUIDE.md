@@ -74,12 +74,12 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 | Left/Right 或 h/l | 选择应用 |
 | Down/Up 或 j/k | 选择当前应用的窗口 |
 | Home/End | 选择第一个/最后一个窗口 |
-| 1–9 | 直接选择对应编号的窗口 |
+| 1–9（含小键盘） | 直接选择对应编号的窗口 |
 | Alt + `` ` `` / Alt + Shift + `` ` `` | 选择当前应用的下一个/上一个窗口 |
 | Space | 固定面板；再次按下取消 |
 | Enter 或松开 Alt | 激活当前选择 |
-| Alt + Q | 关闭当前高亮的窗口，面板保持打开并继续浏览 |
-| Alt + F / Alt + `/` | 进入搜索模式（自动固定面板），支持应用名、窗口标题、别名与中文拼音首字母过滤；Alt + H/L 左右切应用，Alt + J/K 或 ↑/↓ 切窗口，Alt + Q 关闭选中窗口，Enter 直达，Esc 一键关闭切换器 |
+| Alt + Q / Q | 关闭当前高亮的窗口，面板保持打开并继续浏览 |
+| `/` / Alt + `/` / Alt + F / Ctrl + F | 进入搜索模式（自动固定面板），支持应用名、窗口标题、别名与中文拼音首字母过滤；Alt + H/L 左右切应用，Alt + J/K 或 ↑/↓ 切窗口，Alt + Q 关闭选中窗口，Enter 直达，Esc 一键关闭切换器 |
 | Esc | 取消并返回原窗口 |
 
 ## 应用快捷键
@@ -98,41 +98,34 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 | Win + Enter | 启动、激活或最小化 Windows Terminal |
 | Win + Shift + Enter | 新建 Windows Terminal 窗口 |
 
-专属窗口选择器中可使用方向键、`h/j/k/l`、Tab、Shift + Tab 和数字键；Enter 激活，`N` 新建窗口，Esc 取消。
+专属窗口选择器中可使用方向键、`h/j/k/l`、Home/End、Tab、Shift + Tab 和数字键（含小键盘）；Enter 激活，`Q` 关闭当前选中窗口，`N` 新建窗口，Esc 取消。
 
-## 搜索、资源管理器与窗口
+## 资源管理器与窗口
 
 | 快捷键 | 功能 |
 | --- | --- |
-| 左 Alt + G | 用 Google 搜索选中文本 |
-| 左 Alt + Shift + G | 用 Firefox 在 GitHub 搜索选中文本 |
-| 左 Alt + S | 用 Google Scholar 搜索选中文本 |
-| 左 Alt + D | 用 DBLP 搜索选中文本 |
 | Ctrl + Alt + T | 在资源管理器当前目录打开 Terminal |
 | Ctrl + Alt + V | 用 VS Code 打开资源管理器当前目录 |
 | Win + Q | 关闭当前窗口 |
-| 右 Alt + T | 显示当前窗口 class |
+| Win + `/` | 打开或关闭 Fluent 快捷键速查浮层（也可从托盘菜单打开） |
+| Ctrl + Alt + Shift + C | 显示当前窗口 class |
+
+> 选中文本快捷搜索（Google / GitHub / Google Scholar / DBLP）已默认注释停用，如需启用可在 `config/defaults.ahk` 与 `features/app_hotkeys.ahk` 中取消注释。
 
 ## 虚拟桌面
 
 | 快捷键 | 功能 |
 | --- | --- |
 | CapsLock + 1/2/3/4 | 切换到桌面 1/2/3/4 |
+| CapsLock + Left/Right | 切换到相邻桌面 |
 | CapsLock + Q/W/E/R | 移动活动窗口到桌面 1/2/3/4 并跟随 |
 | CapsLock + A/S/D/F | 移动活动窗口但不跟随 |
+| CapsLock + P | 切换活动窗口是否固定到所有桌面 |
 | Win + Alt + Left/Right | 移到相邻桌面并跟随 |
-| Alt + Numpad + | 创建桌面并切换 |
-| Win + Numpad + | 创建桌面但不切换 |
-| Alt + Numpad - | 删除当前桌面 |
-| Win + Alt + Numpad - | 删除最后一个桌面 |
-| Ctrl + Shift + Numpad + | 恢复最小桌面数量 |
-| Ctrl + Shift + Numpad - | 执行配置的桌面恢复操作 |
-| Numpad 0 | 切换活动窗口是否固定到所有桌面 |
-| Numpad . | 切换活动应用是否固定到所有桌面 |
 
-`Ctrl`、`Alt`、`Win` 分别配合 Numpad 0 或 Numpad .，可执行固定、取消固定和显示状态。
+创建、删除、重命名桌面等管理操作统一在 ``Alt + ` `` 虚拟桌面面板内完成（`Alt + N/X/R/P`）。以上全部虚拟桌面热键均已纳入 `USER_HOTKEYS`，可在 `config/user_config.local.ahk` 中覆盖或置空禁用。
 
-按下 ``Alt + ` `` 打开虚拟桌面切换面板后，直接输入任意字母（或按 `/` / `Ctrl + F` / `Alt + F`）即可自动进入跨桌面搜索模式，支持右侧实时 DWM 窗口缩略图预览、按应用名/窗口标题/桌面名（如 `vd2`）及中文拼音首字母过滤；搜索中可用 `Alt + J/K`（或 `↑/↓`、`Tab`）上下翻阅、`Alt + Q` 直接关闭选中窗口、`Enter` 跨桌面直达、`Esc` 退出搜索。面板常规操作使用 `Alt + H/J/K/L` 导航以及 `Alt + M/N/X/R/P/Q` 管理桌面与窗口。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
+按下 ``Alt + ` `` 打开虚拟桌面切换面板后，直接输入任意字母（或按 `/` / `Ctrl + F` / `Alt + F`）即可自动进入跨桌面搜索模式，支持右侧实时 DWM 窗口缩略图预览、按应用名/窗口标题/桌面名（如 `vd2`）及中文拼音首字母过滤；搜索中可用 `Alt + J/K`（或 `↑/↓`、`Tab`）上下翻阅、`Alt + Q` 直接关闭选中窗口、`Enter` 跨桌面直达、`Esc` 一键关闭面板。面板常规操作使用 `Alt + H/J/K/L`、方向键、Home/End 与 `1–9`（含小键盘）导航，以及 `Alt + M/N/X/R/P/Q` 管理桌面与窗口。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
 
 ## 检查与诊断
 

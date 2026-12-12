@@ -1,5 +1,6 @@
 #Requires AutoHotkey v2.0
 #Include %A_ScriptDir%\config\user_config.ahk
+#Include %A_ScriptDir%\lib\hotkey_registry.ahk
 #Include %A_ScriptDir%\vd\VD.ah2
 
 AddRuntimeCheckResult(results, status, name, message) {
@@ -97,27 +98,32 @@ CollectRuntimeSelfCheckResults() {
             "无法解析：" JoinRuntimeCheckItems(shortcutFailures)
         )
 
-    duplicateHotkeys := []
-    seenHotkeys := Map()
-    if Type(USER_HOTKEYS) = "Map" {
-        for name, hotkeyName in USER_HOTKEYS {
-            if hotkeyName = ""
-                continue
-            normalized := StrLower(hotkeyName)
-            if seenHotkeys.Has(normalized)
-                duplicateHotkeys.Push(seenHotkeys[normalized] " / " name)
-            else
-                seenHotkeys[normalized] := name
+    conflictHotkeys := []
+    allGlobalHotkeys := CollectAllGlobalHotkeys()
+    Loop allGlobalHotkeys.Length {
+        i := A_Index
+        j := i + 1
+        while j <= allGlobalHotkeys.Length {
+            entryA := allGlobalHotkeys[i]
+            entryB := allGlobalHotkeys[j]
+            if AreHotkeysConflicting(entryA.Hotkey, entryB.Hotkey)
+                conflictHotkeys.Push(entryA.Name " (" entryA.Hotkey ") / " entryB.Name " (" entryB.Hotkey ")")
+            j += 1
         }
     }
-    if duplicateHotkeys.Length = 0
-        AddRuntimeCheckResult(results, "PASS", "热键冲突", "没有重复的动态热键。")
+    if conflictHotkeys.Length = 0
+        AddRuntimeCheckResult(
+            results,
+            "PASS",
+            "热键冲突",
+            "已校验 " allGlobalHotkeys.Length " 条全局热键（含修饰键归一化与左右侧包含检测），无冲突。"
+        )
     else
         AddRuntimeCheckResult(
             results,
             "FAIL",
             "热键冲突",
-            JoinRuntimeCheckItems(duplicateHotkeys)
+            JoinRuntimeCheckItems(conflictHotkeys)
         )
 
     try {
