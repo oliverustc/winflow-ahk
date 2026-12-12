@@ -1076,7 +1076,7 @@ class GlobalAppSwitcher {
             completed := []
             for hwnd in this.PendingCloses {
                 if !WinExist("ahk_id " hwnd) {
-                    for app in this.Apps {
+                    for app in this.AllApps {
                         index := app.Windows.Length
                         while index >= 1 {
                             if app.Windows[index].Hwnd = hwnd {
@@ -1084,6 +1084,18 @@ class GlobalAppSwitcher {
                                 changed := true
                             }
                             index -= 1
+                        }
+                    }
+                    if this.Apps != this.AllApps {
+                        for app in this.Apps {
+                            index := app.Windows.Length
+                            while index >= 1 {
+                                if app.Windows[index].Hwnd = hwnd {
+                                    app.Windows.RemoveAt(index)
+                                    changed := true
+                                }
+                                index -= 1
+                            }
                         }
                     }
                     completed.Push(hwnd)
@@ -1095,13 +1107,35 @@ class GlobalAppSwitcher {
                 SetTimer this.CloseWatcher, 0
             if !changed
                 return
-            index := this.Apps.Length
+            index := this.AllApps.Length
             while index >= 1 {
-                if this.Apps[index].Windows.Length = 0
-                    this.Apps.RemoveAt(index)
+                if this.AllApps[index].Windows.Length = 0
+                    this.AllApps.RemoveAt(index)
                 index -= 1
             }
+            if this.Apps != this.AllApps {
+                index := this.Apps.Length
+                while index >= 1 {
+                    if this.Apps[index].Windows.Length = 0
+                        this.Apps.RemoveAt(index)
+                    index -= 1
+                }
+            }
+            if this.AllApps.Length = 0 {
+                this.Close()
+                return
+            }
             if this.Apps.Length = 0 {
+                if this.SearchMode {
+                    this.VisibleStart := 1
+                    this.SelectedAppIndex := 1
+                    this.SelectedWindowIndex := 1
+                    this.RefreshMainGui()
+                    this.HidePreviews()
+                    this.UpdateSelection()
+                    this.UpdateSearchCountLabel()
+                    return
+                }
                 this.Close()
                 return
             }
@@ -1126,6 +1160,8 @@ class GlobalAppSwitcher {
             this.EnsureSelectedIconVisible()
             this.ShowPreviews(true)
             this.UpdateFocusVisuals()
+            if this.SearchMode
+                this.UpdateSearchCountLabel()
         } finally {
             Critical previousCritical
         }

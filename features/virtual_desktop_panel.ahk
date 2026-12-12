@@ -789,11 +789,11 @@ class VirtualDesktopPanel {
 
     GetHintBarText() {
         if this.SearchMode
-            return "跨桌面搜索：输入应用名/标题/拼音首字母 · ↑/↓ 或 Tab 选择 · Enter 跨桌面直达 · Esc 退出搜索"
+            return "跨桌面搜索：继续输入过滤 · Alt+j/k 或 ↑/↓ 选择 · Enter 直达 · Alt+q 关窗 · Esc 退出搜索"
         if this.FocusLayer = "desktops"
-            return "h/l 选桌面 · Space 选应用 · / 或 Ctrl+F 跨桌面搜索 · Enter 切桌面 · 1-9 直达 · m/M 移窗 · n 新建 · x 删除 · r 改名"
+            return "直接打字搜索 · Alt+h/l 选桌面 · Space 选应用 · Enter 切桌面 · 1-9 直达 · Alt+m 移窗 · Alt+n 新建 · Alt+x 删除 · Alt+r 改名"
         if this.FocusLayer = "apps"
-            return "h/l 选应用 · j/↓ 选窗口 · / 或 Ctrl+F 跨桌面搜索 · Enter 直达 · q 关闭 · k/↑ 或 Space 返回桌面"
+            return "直接打字搜索 · Alt+h/l 选应用 · Alt+j/↓ 选窗口 · Enter 直达 · Alt+q 关窗 · Alt+k/↑ 或 Space 返回桌面"
         app := this.GetSelectedApp()
         pageHint := ""
         if IsObject(app) && app.Windows.Length > this.PreviewPageSize {
@@ -801,7 +801,7 @@ class VirtualDesktopPanel {
             totalPages := Ceil(app.Windows.Length / this.PreviewPageSize)
             pageHint := " · 第 " curPage "/" totalPages " 页"
         }
-        return "h/j/k/l 选窗口 · / 或 Ctrl+F 跨桌面搜索 · Enter 直达 · q 关闭 · k/↑ 返回应用 · Space 返回桌面" pageHint
+        return "直接打字搜索 · Alt+h/j/k/l 选窗口 · Enter 直达 · Alt+q 关窗 · Alt+k/↑ 返回应用 · Space 返回桌面" pageHint
     }
 
     UpdateHintBarText() {
@@ -1821,7 +1821,15 @@ class VirtualDesktopPanel {
 
         targetNum := this.GetSelectedDesktop().Num
         this.Close()
+        ; 等待面板销毁后的系统焦点回退完成，避免切向空桌面时被原桌面窗口抢回焦点；
+        ; 若带激活的切换未到达目标（常见于空桌面），回退到不依赖前景窗口的直接切换。
+        Sleep 35
         try VD.goToDesktopNum(targetNum)
+        currentNum := 0
+        try currentNum := VD.getCurrentDesktopNum()
+        if currentNum != targetNum
+            try VD.goToDesktopNum(targetNum, false)
+        try ShowVirtualDesktopSwitchOsd(targetNum)
     }
 
     Cancel(*) {
@@ -2008,7 +2016,7 @@ class VirtualDesktopPanel {
         return false
     }
 
-    EnterSearchMode() {
+    EnterSearchMode(initialText := "") {
         if this.Closed || this.ModalOpen
             return
         this.SearchMode := true
@@ -2016,10 +2024,19 @@ class VirtualDesktopPanel {
         this.HideAppBar()
         this.UpdateHintBarText()
         this.EnsureSearchGui()
+        if initialText != "" {
+            this.SearchQuery := initialText
+            this.SearchEdit.Value := initialText
+        }
         this.ApplySearchFilter()
         try WinActivate "ahk_id " this.SearchGui.Hwnd
         try this.SearchEdit.Focus()
-        this.SelectAllSearchText()
+        if initialText != "" {
+            len := StrLen(initialText)
+            try SendMessage(0x00B1, len, len, this.SearchEdit.Hwnd) ; EM_SETSEL 光标置末
+        } else {
+            this.SelectAllSearchText()
+        }
     }
 
     SelectAllSearchText() {
@@ -2206,7 +2223,7 @@ class VirtualDesktopPanel {
         )
         this.SearchFooterBar := this.SearchGui.AddText(
             "x18 y0 w" (searchWidth - 36) " h24 Hidden Center 0x200 BackgroundTrans",
-            "↑ / ↓ 或 Tab 选择   ·   Enter 跨桌面直达   ·   Ctrl+F 全选   ·   Esc 清空 / 退出"
+            "Alt+j/k 或 ↑/↓ 选择   ·   Enter 跨桌面直达   ·   Alt+q 关闭窗口   ·   Esc 退出搜索"
         )
         this.SearchFooterBar.SetFont("s8 Norm c" this.Theme.Hint, "Segoe UI Variable Text")
     }
@@ -2480,15 +2497,51 @@ class VirtualDesktopPanel {
         ActivateWindowRecord(item.Window)
     }
 
+    CloseSelectedSearchWindow() {
+        if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
+            return
+        keepIndex := this.SearchSelectedIndex
+        item := this.SearchItems[keepIndex]
+        if !DllCall("user32\PostMessageW", "Ptr", item.Window.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int") {
+            errorCode := A_LastError
+            message := errorCode = 5
+                ? "系统拒绝关闭请求。请以管理员权限运行脚本后重试。"
+                : "关闭请求失败。窗口可能已关闭，或应用无法响应。"
+            TrayTip message, "虚拟桌面切换面板", 2
+            return
+        }
+        if this.RefreshTimer
+            SetTimer this.RefreshTimer, 0
+        this.RefreshTimer := ObjBindMethod(this, "RefreshSearchSnapshot", keepIndex)
+        SetTimer this.RefreshTimer, -180
+    }
+
+    RefreshSearchSnapshot(keepIndex := 1) {
+        if this.Closed
+            return
+        this.RefreshTimer := 0
+        this.Snapshot := GetVirtualDesktopSnapshot(this.OriginHwnd)
+        this.Monitors := this.Snapshot.Monitors
+        this.Desktops := this.Snapshot.Desktops
+        this.SelectedDesktopIndex := Min(Max(1, this.SelectedDesktopIndex), this.Desktops.Length)
+        this.EnsureDesktopVisible()
+        this.BuildDesktopStrip()
+        this.PositionAndShowDesktopStrip(false, true)
+        this.ResetOutlineAnimation(this.DesktopAnimation)
+        this.UpdateDesktopSelection()
+        if !this.SearchMode
+            return
+        this.SearchItems := SearchVirtualDesktopItems(this.Snapshot, this.SearchQuery)
+        this.SearchSelectedIndex := this.SearchItems.Length > 0
+            ? Min(Max(1, keepIndex), this.SearchItems.Length)
+            : 1
+        this.RenderSearchResults()
+        this.SyncDesktopHighlightToSearchSelection()
+    }
+
     HandleSearchEscape() {
         if this.Closed || !this.SearchMode
             return
-        if IsObject(this.SearchEdit) && Trim(this.SearchEdit.Value) != "" {
-            this.SearchEdit.Value := ""
-            SetTimer this.SearchDebounceTimer, 0
-            this.ApplySearchFilter()
-            return
-        }
         this.ExitSearchMode()
     }
 

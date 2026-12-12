@@ -144,10 +144,10 @@ CancelVirtualDesktopPanel() {
         activeVirtualDesktopPanel.Cancel()
 }
 
-EnterVirtualDesktopPanelSearch() {
+EnterVirtualDesktopPanelSearch(initialText := "") {
     global activeVirtualDesktopPanel
     if IsVirtualDesktopPanelOpen()
-        activeVirtualDesktopPanel.EnterSearchMode()
+        activeVirtualDesktopPanel.EnterSearchMode(initialText)
 }
 
 MoveVirtualDesktopSearchSelection(delta) {
@@ -162,6 +162,13 @@ CommitVirtualDesktopSearchSelection() {
         activeVirtualDesktopPanel.CommitSearchSelection()
 }
 
+CloseVirtualDesktopSearchWindow() {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelSearchOpen()
+        activeVirtualDesktopPanel.CloseSelectedSearchWindow()
+    KeyWait "q"
+}
+
 HandleVirtualDesktopSearchEscape() {
     global activeVirtualDesktopPanel
     if IsVirtualDesktopPanelSearchOpen()
@@ -174,11 +181,39 @@ SelectAllVirtualDesktopSearch() {
         activeVirtualDesktopPanel.SelectAllSearchText()
 }
 
+IsVirtualDesktopPanelReadyForDirectTyping(*) {
+    return IsVirtualDesktopPanelOpen()
+        && !IsVirtualDesktopPanelModalOpen()
+        && !IsVirtualDesktopPanelSearchOpen()
+}
+
+CanToggleVirtualDesktopPanelHotkey(*) {
+    global activeGlobalAppSwitcher
+    if !IsVirtualDesktopPanelEnabled()
+        return false
+    ; Alt+Tab 已打开时把 Alt+` 留给全局切换器切换同应用窗口。
+    if IsSet(activeGlobalAppSwitcher)
+        && IsObject(activeGlobalAppSwitcher)
+        && !activeGlobalAppSwitcher.Closed
+        return false
+    return true
+}
+
 RegisterVirtualDesktopPanelHotkeys() {
     global VIRTUAL_DESKTOP_PANEL_HOTKEY
-    HotIf IsVirtualDesktopPanelEnabled
+    HotIf CanToggleVirtualDesktopPanelHotkey
     if VIRTUAL_DESKTOP_PANEL_HOTKEY != ""
         Hotkey VIRTUAL_DESKTOP_PANEL_HOTKEY, (*) => ToggleVirtualDesktopPanel()
+    HotIf
+
+    ; 虚拟桌面面板打开后直接输入任意字母即可自动进入跨桌面搜索并带入首字符。
+    HotIf IsVirtualDesktopPanelReadyForDirectTyping
+    Loop 26 {
+        lowerCh := Chr(96 + A_Index)
+        upperCh := Chr(64 + A_Index)
+        Hotkey lowerCh, ((ch, *) => EnterVirtualDesktopPanelSearch(ch)).Bind(lowerCh)
+        Hotkey "+" lowerCh, ((ch, *) => EnterVirtualDesktopPanelSearch(ch)).Bind(upperCh)
+    }
     HotIf
 }
 
@@ -187,14 +222,14 @@ RegisterVirtualDesktopPanelHotkeys()
 #HotIf IsVirtualDesktopPanelOpen() && !IsVirtualDesktopPanelModalOpen() && !IsVirtualDesktopPanelSearchOpen()
 *Left::MoveVirtualDesktopPanelHorizontal(-1)
 *Right::MoveVirtualDesktopPanelHorizontal(1)
-*h::MoveVirtualDesktopPanelHorizontal(-1)
-*l::MoveVirtualDesktopPanelHorizontal(1)
+!h::MoveVirtualDesktopPanelHorizontal(-1)
+!l::MoveVirtualDesktopPanelHorizontal(1)
 Tab::MoveVirtualDesktopPanelHorizontal(1)
 +Tab::MoveVirtualDesktopPanelHorizontal(-1)
 *Up::MoveVirtualDesktopPanelVertical(-1)
 *Down::MoveVirtualDesktopPanelVertical(1)
-*k::MoveVirtualDesktopPanelVertical(-1)
-*j::MoveVirtualDesktopPanelVertical(1)
+!k::MoveVirtualDesktopPanelVertical(-1)
+!j::MoveVirtualDesktopPanelVertical(1)
 *Home::MoveVirtualDesktopPanelBoundary(false)
 *End::MoveVirtualDesktopPanelBoundary(true)
 *1::SelectVirtualDesktopPanelNumber(1)
@@ -207,33 +242,39 @@ Tab::MoveVirtualDesktopPanelHorizontal(1)
 *8::SelectVirtualDesktopPanelNumber(8)
 *9::SelectVirtualDesktopPanelNumber(9)
 *Space::ToggleVirtualDesktopPanelAppLayer()
-*/::EnterVirtualDesktopPanelSearch()
-*^f::EnterVirtualDesktopPanelSearch()
-m::MoveOriginWindowFromVirtualDesktopPanel(false)
-+m::MoveOriginWindowFromVirtualDesktopPanel(true)
-n::CreateDesktopFromVirtualDesktopPanel()
+/::EnterVirtualDesktopPanelSearch()
+!/::EnterVirtualDesktopPanelSearch()
+^f::EnterVirtualDesktopPanelSearch()
+!f::EnterVirtualDesktopPanelSearch()
+!m::MoveOriginWindowFromVirtualDesktopPanel(false)
+!+m::MoveOriginWindowFromVirtualDesktopPanel(true)
+!n::CreateDesktopFromVirtualDesktopPanel()
 =::CreateDesktopFromVirtualDesktopPanel()
 +::CreateDesktopFromVirtualDesktopPanel()
-x::RemoveDesktopFromVirtualDesktopPanel()
+!x::RemoveDesktopFromVirtualDesktopPanel()
 Delete::RemoveDesktopFromVirtualDesktopPanel()
-r::RenameDesktopFromVirtualDesktopPanel()
+!r::RenameDesktopFromVirtualDesktopPanel()
 F2::RenameDesktopFromVirtualDesktopPanel()
-p::TogglePinFromVirtualDesktopPanel()
-q::ClosePreviewWindowFromVirtualDesktopPanel()
+!p::TogglePinFromVirtualDesktopPanel()
+!q::ClosePreviewWindowFromVirtualDesktopPanel()
 *Enter::CommitVirtualDesktopPanel()
 *NumpadEnter::CommitVirtualDesktopPanel()
-Esc::CancelVirtualDesktopPanel()
+*Esc::CancelVirtualDesktopPanel()
 #HotIf
 
 #HotIf IsVirtualDesktopPanelSearchOpen()
 Down::MoveVirtualDesktopSearchSelection(1)
 Up::MoveVirtualDesktopSearchSelection(-1)
+!j::MoveVirtualDesktopSearchSelection(1)
+!k::MoveVirtualDesktopSearchSelection(-1)
+!q::CloseVirtualDesktopSearchWindow()
 Tab::MoveVirtualDesktopSearchSelection(1)
 +Tab::MoveVirtualDesktopSearchSelection(-1)
 ^n::MoveVirtualDesktopSearchSelection(1)
 ^p::MoveVirtualDesktopSearchSelection(-1)
 ^f::SelectAllVirtualDesktopSearch()
+!f::SelectAllVirtualDesktopSearch()
 Enter::CommitVirtualDesktopSearchSelection()
 NumpadEnter::CommitVirtualDesktopSearchSelection()
-Esc::HandleVirtualDesktopSearchEscape()
+*Esc::HandleVirtualDesktopSearchEscape()
 #HotIf

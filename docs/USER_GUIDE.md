@@ -79,7 +79,7 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 | Space | 固定面板；再次按下取消 |
 | Enter 或松开 Alt | 激活当前选择 |
 | Alt + Q | 关闭当前高亮的窗口，面板保持打开并继续浏览 |
-| `/` 或 Ctrl + F | 进入搜索模式（自动固定面板），支持应用名、窗口标题、别名与中文拼音首字母过滤；Tab/↑/↓ 选择，Enter 直达，Esc 清空或退出搜索 |
+| Alt + F / Alt + `/` | 进入搜索模式（自动固定面板），支持应用名、窗口标题、别名与中文拼音首字母过滤；Alt + H/L 左右切应用，Alt + J/K 或 ↑/↓ 切窗口，Alt + Q 关闭选中窗口，Enter 直达，Esc 一键关闭切换器 |
 | Esc | 取消并返回原窗口 |
 
 ## 应用快捷键
@@ -132,7 +132,7 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 
 `Ctrl`、`Alt`、`Win` 分别配合 Numpad 0 或 Numpad .，可执行固定、取消固定和显示状态。
 
-按下 `Win + Tab` 打开虚拟桌面切换面板后，同样可按 `/` 或 `Ctrl + F` 进入跨桌面搜索模式，支持按应用名、窗口标题、桌面名（如 `vd2`）及中文拼音首字母实时搜索并一键跨桌面直达。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
+按下 ``Alt + ` `` 打开虚拟桌面切换面板后，直接输入任意字母（或按 `/` / `Ctrl + F` / `Alt + F`）即可自动进入跨桌面搜索模式，支持右侧实时 DWM 窗口缩略图预览、按应用名/窗口标题/桌面名（如 `vd2`）及中文拼音首字母过滤；搜索中可用 `Alt + J/K`（或 `↑/↓`、`Tab`）上下翻阅、`Alt + Q` 直接关闭选中窗口、`Enter` 跨桌面直达、`Esc` 退出搜索。面板常规操作使用 `Alt + H/J/K/L` 导航以及 `Alt + M/N/X/R/P/Q` 管理桌面与窗口。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
 
 ## 检查与诊断
 
