@@ -325,8 +325,8 @@ try {
             '(?m)^[ \t]*USER_HOTKEYS\["([^"]+)"\][ \t]*:=[ \t]*"([^"]*)"'
         )) {
             $overrideKey = [string]$override.Groups.Item(1).Value
-            if (-not $hotkeys.Contains($overrideKey)) {
-                throw "Unknown USER_HOTKEYS override '$overrideKey'."
+            if (-not (@($hotkeys.Keys) -ccontains $overrideKey)) {
+                throw "Unknown USER_HOTKEYS override '$overrideKey' (AHK Map keys are case-sensitive)."
             }
             $hotkeys[$overrideKey] = [string]$override.Groups.Item(2).Value
         }
@@ -349,8 +349,8 @@ try {
             '(?m)^[ \t]*USER_APP_PATHS\["([^"]+)"\][ \t]*:=[ \t]*([^\r\n]+)'
         )) {
             $overrideKey = [string]$override.Groups.Item(1).Value
-            if (-not $appExpressions.Contains($overrideKey)) {
-                throw "Unknown USER_APP_PATHS override '$overrideKey'."
+            if (-not (@($appExpressions.Keys) -ccontains $overrideKey)) {
+                throw "Unknown USER_APP_PATHS override '$overrideKey' (AHK Map keys are case-sensitive)."
             }
             $appExpressions[$overrideKey] = ([string]$override.Groups.Item(2).Value).Trim()
         }
