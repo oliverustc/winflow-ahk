@@ -101,17 +101,21 @@ MoveOriginWindowFromVirtualDesktopPanel(follow := false) {
     KeyWait "m"
 }
 
-CreateDesktopFromVirtualDesktopPanel() {
+CreateDesktopFromVirtualDesktopPanel(waitKey := "n") {
     global activeVirtualDesktopPanel
     if IsVirtualDesktopPanelOpen()
         activeVirtualDesktopPanel.CreateNewDesktop()
-    KeyWait "n"
+    if waitKey != ""
+        KeyWait waitKey
 }
 
-RemoveDesktopFromVirtualDesktopPanel() {
+RemoveDesktopFromVirtualDesktopPanel(waitKey := "") {
     global activeVirtualDesktopPanel
     if IsVirtualDesktopPanelOpen()
         activeVirtualDesktopPanel.RemoveSelectedDesktop()
+    ; 防止长按 Delete 或 Alt+X 时由键盘自动重复连续删除多个虚拟桌面。
+    if waitKey != ""
+        KeyWait waitKey
 }
 
 RenameDesktopFromVirtualDesktopPanel() {
@@ -259,11 +263,11 @@ Tab::MoveVirtualDesktopPanelHorizontal(1)
 !f::EnterVirtualDesktopPanelSearch()
 !m::MoveOriginWindowFromVirtualDesktopPanel(false)
 !+m::MoveOriginWindowFromVirtualDesktopPanel(true)
-!n::CreateDesktopFromVirtualDesktopPanel()
-=::CreateDesktopFromVirtualDesktopPanel()
-+::CreateDesktopFromVirtualDesktopPanel()
-!x::RemoveDesktopFromVirtualDesktopPanel()
-Delete::RemoveDesktopFromVirtualDesktopPanel()
+!n::CreateDesktopFromVirtualDesktopPanel("n")
+=::CreateDesktopFromVirtualDesktopPanel("=")
++::CreateDesktopFromVirtualDesktopPanel("=")
+!x::RemoveDesktopFromVirtualDesktopPanel("x")
+Delete::RemoveDesktopFromVirtualDesktopPanel("Delete")
 !r::RenameDesktopFromVirtualDesktopPanel()
 F2::RenameDesktopFromVirtualDesktopPanel()
 !p::TogglePinFromVirtualDesktopPanel()
