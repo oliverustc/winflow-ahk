@@ -595,3 +595,67 @@ CreateFluentChevronIcon(direction, logicalWidth, logicalHeight, isDark, dpiScale
     }
 }
 
+; 使用 GDI+ 绘制抗锯齿 Fluent 放大镜搜索图标（返回由调用方负责 DestroyIcon 的 HICON）。
+CreateFluentSearchIcon(logicalSize, colorHex := "60CDFF", dpiScale := 1) {
+    if !EnsureSwitcherGdiPlus()
+        return 0
+
+    physSize := Max(12, Round(logicalSize * dpiScale))
+    bitmap := 0
+    graphics := 0
+    pen := 0
+    hIcon := 0
+
+    try {
+        if DllCall(
+            "gdiplus\GdipCreateBitmapFromScan0",
+            "Int", physSize,
+            "Int", physSize,
+            "Int", 0,
+            "Int", 0x26200A,
+            "Ptr", 0,
+            "Ptr*", &bitmap,
+            "Int"
+        ) != 0
+            return 0
+
+        if DllCall("gdiplus\GdipGetImageGraphicsContext", "Ptr", bitmap, "Ptr*", &graphics, "Int") != 0
+            return 0
+
+        DllCall("gdiplus\GdipGraphicsClear", "Ptr", graphics, "UInt", 0)
+        DllCall("gdiplus\GdipSetSmoothingMode", "Ptr", graphics, "Int", 4)
+        DllCall("gdiplus\GdipSetPixelOffsetMode", "Ptr", graphics, "Int", 4)
+
+        rgb := Integer("0x" RegExReplace(colorHex, "^#"))
+        argb := (0xEB << 24) | (rgb & 0xFFFFFF)
+        strokeWidth := Max(1.6, 1.85 * dpiScale)
+        if DllCall("gdiplus\GdipCreatePen1", "UInt", argb, "Float", strokeWidth, "Int", 2, "Ptr*", &pen, "Int") = 0 {
+            DllCall("gdiplus\GdipSetPenStartCap", "Ptr", pen, "Int", 2) ; LineCapRound
+            DllCall("gdiplus\GdipSetPenEndCap", "Ptr", pen, "Int", 2)   ; LineCapRound
+
+            pad := physSize * 0.14
+            diameter := physSize * 0.54
+            DllCall("gdiplus\GdipDrawEllipse", "Ptr", graphics, "Ptr", pen, "Float", pad, "Float", pad, "Float", diameter, "Float", diameter)
+
+            cx := pad + diameter / 2.0
+            cy := pad + diameter / 2.0
+            r := diameter / 2.0
+            startX := cx + r * 0.72
+            startY := cy + r * 0.72
+            endX := physSize - pad * 0.9
+            endY := physSize - pad * 0.9
+            DllCall("gdiplus\GdipDrawLine", "Ptr", graphics, "Ptr", pen, "Float", startX, "Float", startY, "Float", endX, "Float", endY)
+        }
+
+        DllCall("gdiplus\GdipCreateHICONFromBitmap", "Ptr", bitmap, "Ptr*", &hIcon, "Int")
+        return hIcon
+    } finally {
+        if pen
+            DllCall("gdiplus\GdipDeletePen", "Ptr", pen)
+        if graphics
+            DllCall("gdiplus\GdipDeleteGraphics", "Ptr", graphics)
+        if bitmap
+            DllCall("gdiplus\GdipDisposeImage", "Ptr", bitmap)
+    }
+}
+

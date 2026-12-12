@@ -87,6 +87,36 @@ CloseGlobalSwitcherWindow() {
     KeyWait "q"
 }
 
+EnterGlobalSwitcherSearch() {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherOpen()
+        activeGlobalAppSwitcher.EnterSearchMode()
+}
+
+MoveGlobalSwitcherSearchApp(direction) {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherSearchOpen()
+        activeGlobalAppSwitcher.Move(direction)
+}
+
+MoveGlobalSwitcherSearchVertical(direction) {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherSearchOpen()
+        activeGlobalAppSwitcher.SearchMoveVertical(direction)
+}
+
+HandleGlobalSwitcherSearchEscape() {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherSearchOpen()
+        activeGlobalAppSwitcher.HandleSearchEscape()
+}
+
+SelectAllGlobalSwitcherSearch() {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherSearchOpen()
+        activeGlobalAppSwitcher.SelectAllSearchText()
+}
+
 RegisterGlobalSwitcherHotkeys() {
     global GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     HotIf IsGlobalAppSwitcherEnabled
@@ -99,7 +129,7 @@ RegisterGlobalSwitcherHotkeys() {
 
 RegisterGlobalSwitcherHotkeys()
 
-#HotIf IsGlobalAppSwitcherOpen()
+#HotIf IsGlobalAppSwitcherOpen() && !IsGlobalAppSwitcherSearchOpen()
 !`::MoveGlobalSwitcherPreview(1)
 !+`::MoveGlobalSwitcherPreview(-1)
 Tab::ShowGlobalAppSwitcher(1)
@@ -125,8 +155,23 @@ Tab::ShowGlobalAppSwitcher(1)
 *9::SelectGlobalSwitcherNumber(9)
 *Space::ToggleGlobalSwitcherPinned()
 *q::CloseGlobalSwitcherWindow()
+*/::EnterGlobalSwitcherSearch()
+*^f::EnterGlobalSwitcherSearch()
 *Enter::CommitGlobalAppSwitcher()
 *NumpadEnter::CommitGlobalAppSwitcher()
 Esc::CancelGlobalAppSwitcher()
+#HotIf
+
+#HotIf IsGlobalAppSwitcherSearchOpen()
+Tab::MoveGlobalSwitcherSearchApp(1)
++Tab::MoveGlobalSwitcherSearchApp(-1)
+Down::MoveGlobalSwitcherSearchVertical(1)
+Up::MoveGlobalSwitcherSearchVertical(-1)
+^n::MoveGlobalSwitcherSearchVertical(1)
+^p::MoveGlobalSwitcherSearchVertical(-1)
+^f::SelectAllGlobalSwitcherSearch()
+Enter::CommitGlobalAppSwitcher()
+NumpadEnter::CommitGlobalAppSwitcher()
+Esc::HandleGlobalSwitcherSearchEscape()
 #HotIf
 

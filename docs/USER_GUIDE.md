@@ -79,6 +79,7 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 | Space | 固定面板；再次按下取消 |
 | Enter 或松开 Alt | 激活当前选择 |
 | Alt + Q | 关闭当前高亮的窗口，面板保持打开并继续浏览 |
+| `/` 或 Ctrl + F | 进入搜索模式（自动固定面板），支持应用名、窗口标题、别名与中文拼音首字母过滤；Tab/↑/↓ 选择，Enter 直达，Esc 清空或退出搜索 |
 | Esc | 取消并返回原窗口 |
 
 ## 应用快捷键
@@ -130,6 +131,8 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 | Numpad . | 切换活动应用是否固定到所有桌面 |
 
 `Ctrl`、`Alt`、`Win` 分别配合 Numpad 0 或 Numpad .，可执行固定、取消固定和显示状态。
+
+按下 `Win + Tab` 打开虚拟桌面切换面板后，同样可按 `/` 或 `Ctrl + F` 进入跨桌面搜索模式，支持按应用名、窗口标题、桌面名（如 `vd2`）及中文拼音首字母实时搜索并一键跨桌面直达。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
 
 ## 检查与诊断
 

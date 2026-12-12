@@ -144,6 +144,36 @@ CancelVirtualDesktopPanel() {
         activeVirtualDesktopPanel.Cancel()
 }
 
+EnterVirtualDesktopPanelSearch() {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelOpen()
+        activeVirtualDesktopPanel.EnterSearchMode()
+}
+
+MoveVirtualDesktopSearchSelection(delta) {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelSearchOpen()
+        activeVirtualDesktopPanel.MoveSearchSelection(delta)
+}
+
+CommitVirtualDesktopSearchSelection() {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelSearchOpen()
+        activeVirtualDesktopPanel.CommitSearchSelection()
+}
+
+HandleVirtualDesktopSearchEscape() {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelSearchOpen()
+        activeVirtualDesktopPanel.HandleSearchEscape()
+}
+
+SelectAllVirtualDesktopSearch() {
+    global activeVirtualDesktopPanel
+    if IsVirtualDesktopPanelSearchOpen()
+        activeVirtualDesktopPanel.SelectAllSearchText()
+}
+
 RegisterVirtualDesktopPanelHotkeys() {
     global VIRTUAL_DESKTOP_PANEL_HOTKEY
     HotIf IsVirtualDesktopPanelEnabled
@@ -154,7 +184,7 @@ RegisterVirtualDesktopPanelHotkeys() {
 
 RegisterVirtualDesktopPanelHotkeys()
 
-#HotIf IsVirtualDesktopPanelOpen() && !IsVirtualDesktopPanelModalOpen()
+#HotIf IsVirtualDesktopPanelOpen() && !IsVirtualDesktopPanelModalOpen() && !IsVirtualDesktopPanelSearchOpen()
 *Left::MoveVirtualDesktopPanelHorizontal(-1)
 *Right::MoveVirtualDesktopPanelHorizontal(1)
 *h::MoveVirtualDesktopPanelHorizontal(-1)
@@ -177,6 +207,8 @@ Tab::MoveVirtualDesktopPanelHorizontal(1)
 *8::SelectVirtualDesktopPanelNumber(8)
 *9::SelectVirtualDesktopPanelNumber(9)
 *Space::ToggleVirtualDesktopPanelAppLayer()
+*/::EnterVirtualDesktopPanelSearch()
+*^f::EnterVirtualDesktopPanelSearch()
 m::MoveOriginWindowFromVirtualDesktopPanel(false)
 +m::MoveOriginWindowFromVirtualDesktopPanel(true)
 n::CreateDesktopFromVirtualDesktopPanel()
@@ -191,4 +223,17 @@ q::ClosePreviewWindowFromVirtualDesktopPanel()
 *Enter::CommitVirtualDesktopPanel()
 *NumpadEnter::CommitVirtualDesktopPanel()
 Esc::CancelVirtualDesktopPanel()
+#HotIf
+
+#HotIf IsVirtualDesktopPanelSearchOpen()
+Down::MoveVirtualDesktopSearchSelection(1)
+Up::MoveVirtualDesktopSearchSelection(-1)
+Tab::MoveVirtualDesktopSearchSelection(1)
++Tab::MoveVirtualDesktopSearchSelection(-1)
+^n::MoveVirtualDesktopSearchSelection(1)
+^p::MoveVirtualDesktopSearchSelection(-1)
+^f::SelectAllVirtualDesktopSearch()
+Enter::CommitVirtualDesktopSearchSelection()
+NumpadEnter::CommitVirtualDesktopSearchSelection()
+Esc::HandleVirtualDesktopSearchEscape()
 #HotIf

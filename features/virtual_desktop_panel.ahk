@@ -5,6 +5,7 @@
 #Include %A_ScriptDir%\lib\switcher_appearance.ahk
 #Include %A_ScriptDir%\lib\dwm_thumbnail.ahk
 #Include %A_ScriptDir%\lib\global_switcher_resources.ahk
+#Include %A_ScriptDir%\lib\switcher_search.ahk
 
 global activeVirtualDesktopPanel := 0
 global activeVirtualDesktopOsd := 0
@@ -24,6 +25,11 @@ IsVirtualDesktopPanelOpen() {
 IsVirtualDesktopPanelModalOpen() {
     global activeVirtualDesktopPanel
     return IsVirtualDesktopPanelOpen() && activeVirtualDesktopPanel.ModalOpen
+}
+
+IsVirtualDesktopPanelSearchOpen() {
+    global activeVirtualDesktopPanel
+    return IsVirtualDesktopPanelOpen() && activeVirtualDesktopPanel.SearchMode
 }
 
 DestroyVirtualDesktopWallpaperCache() {
@@ -378,6 +384,30 @@ class VirtualDesktopPanel {
         this.AppPreviewExpanded := false
         this.Closed := false
         this.ModalOpen := false
+        this.SearchMode := false
+        this.SearchQuery := ""
+        this.SearchItems := []
+        this.SearchSelectedIndex := 1
+        this.SearchScrollStart := 1
+        this.SearchMaxVisibleRows := 7
+        this.SearchGui := 0
+        this.SearchEdit := 0
+        this.SearchCountText := 0
+        this.SearchEmptyLabel := 0
+        this.SearchFooterBar := 0
+        this.SearchFooterDivider := 0
+        this.SearchIconHandle := 0
+        this.SearchPreviewDivider := 0
+        this.SearchPreviewCard := 0
+        this.SearchPreviewIcon := 0
+        this.SearchPreviewFallbackText := 0
+        this.SearchPreviewTitle := 0
+        this.SearchPreviewMeta := 0
+        this.SearchPreviewThumbnail := 0
+        this.SearchPreviewHwnd := 0
+        this.SearchPreviewIconKey := ""
+        this.SearchRowSlots := []
+        this.SearchDebounceTimer := ObjBindMethod(this, "ApplySearchFilter")
 
         ; 第 1 层：虚拟桌面缩略图几何参数（多显示器时加宽卡片，并排展示各屏微缩窗口）
         this.Monitors := snapshot.Monitors
@@ -758,10 +788,12 @@ class VirtualDesktopPanel {
     }
 
     GetHintBarText() {
+        if this.SearchMode
+            return "跨桌面搜索：输入应用名/标题/拼音首字母 · ↑/↓ 或 Tab 选择 · Enter 跨桌面直达 · Esc 退出搜索"
         if this.FocusLayer = "desktops"
-            return "h/l 选桌面 · Space 选应用并展开窗口 · Enter 切桌面 · 1-9 直达 · m/M 移窗 · n 新建 · x 删除 · r 改名"
+            return "h/l 选桌面 · Space 选应用 · / 或 Ctrl+F 跨桌面搜索 · Enter 切桌面 · 1-9 直达 · m/M 移窗 · n 新建 · x 删除 · r 改名"
         if this.FocusLayer = "apps"
-            return "Alt+h/l 或 h/l 选应用 · j/↓ 选具体窗口 · Enter 跨桌面直达 · q 关闭 · k/↑ 或 Space 返回桌面"
+            return "h/l 选应用 · j/↓ 选窗口 · / 或 Ctrl+F 跨桌面搜索 · Enter 直达 · q 关闭 · k/↑ 或 Space 返回桌面"
         app := this.GetSelectedApp()
         pageHint := ""
         if IsObject(app) && app.Windows.Length > this.PreviewPageSize {
@@ -769,7 +801,7 @@ class VirtualDesktopPanel {
             totalPages := Ceil(app.Windows.Length / this.PreviewPageSize)
             pageHint := " · 第 " curPage "/" totalPages " 页"
         }
-        return "Alt+h/j/k/l 或 h/j/k/l 选窗口 · Enter 跨桌面直达 · q 关闭窗口 · k/↑ 返回应用 · Space 返回桌面" pageHint
+        return "h/j/k/l 选窗口 · / 或 Ctrl+F 跨桌面搜索 · Enter 直达 · q 关闭 · k/↑ 返回应用 · Space 返回桌面" pageHint
     }
 
     UpdateHintBarText() {
@@ -777,7 +809,7 @@ class VirtualDesktopPanel {
             try this.HintText.Text := this.GetHintBarText()
     }
 
-    PositionAndShowDesktopStrip(withFadeIn := false) {
+    PositionAndShowDesktopStrip(withFadeIn := false, noActivate := false) {
         workW := this.WorkArea.Right - this.WorkArea.Left
         workH := this.WorkArea.Bottom - this.WorkArea.Top
         physMainW := Round(this.MainWidth * this.DpiScale)
@@ -791,6 +823,7 @@ class VirtualDesktopPanel {
         this.Window.Show(
             "x" this.MainX " y" this.MainY
                 " w" this.MainWidth " h" this.MainHeight
+                (noActivate ? " NoActivate" : "")
         )
         if withFadeIn {
             global GLOBAL_SWITCHER_ANIMATION_DURATION_MS
@@ -1968,11 +2001,515 @@ class VirtualDesktopPanel {
     IsOwnedWindow(hwnd) {
         if !hwnd
             return false
-        for win in [this.Window, this.AppBarGui, this.PreviewGui, this.DesktopOutline, this.AppOutline, this.PreviewOutline] {
+        for win in [this.Window, this.SearchGui, this.AppBarGui, this.PreviewGui, this.DesktopOutline, this.AppOutline, this.PreviewOutline] {
             if IsObject(win) && hwnd = win.Hwnd
                 return true
         }
         return false
+    }
+
+    EnterSearchMode() {
+        if this.Closed || this.ModalOpen
+            return
+        this.SearchMode := true
+        this.HideAppWindowPreviews()
+        this.HideAppBar()
+        this.UpdateHintBarText()
+        this.EnsureSearchGui()
+        this.ApplySearchFilter()
+        try WinActivate "ahk_id " this.SearchGui.Hwnd
+        try this.SearchEdit.Focus()
+        this.SelectAllSearchText()
+    }
+
+    SelectAllSearchText() {
+        if IsObject(this.SearchEdit)
+            try SendMessage(0x00B1, 0, -1, this.SearchEdit.Hwnd) ; EM_SETSEL
+    }
+
+    EnsureSearchGui() {
+        if IsObject(this.SearchGui)
+            return
+
+        searchWidth := 940
+        leftPaneWidth := 548
+        rightPaneX := 566
+        rightPaneWidth := searchWidth - rightPaneX - 14 ; 360
+        rowHeight := 52
+        headerHeight := 60
+        this.SearchGui := Gui(
+            "+AlwaysOnTop -Caption +ToolWindow +Owner" this.Window.Hwnd,
+            "跨桌面搜索窗口"
+        )
+        this.SearchGui.BackColor := GetWindowSwitcherBackColor(this.Theme)
+        this.SearchGui.MarginX := 0
+        this.SearchGui.MarginY := 0
+        ApplyWindowSwitcherBackdrop(this.SearchGui.Hwnd, this.Theme.IsDark)
+
+        ; 顶部 Command Palette 一体式搜索胶囊（内嵌 GDI+ 放大镜 + 无框大号输入 + 计数胶囊 + 焦点光条）
+        pillBgColor := this.Theme.IsDark ? "14171D" : "FFFFFF"
+        pillBorderColor := this.Theme.IsDark ? "2A303B" : "D6DCE5"
+        badgeBgColor := this.Theme.IsDark ? "232832" : "EEF2F7"
+        dividerColor := this.Theme.IsDark ? "2C323C" : "DDE2EA"
+
+        pillBorder := this.SearchGui.AddText(
+            "x13 y11 w" (searchWidth - 26) " h40 Disabled Background" pillBorderColor
+        )
+        SetRoundedControl(pillBorder.Hwnd, 11)
+
+        pillBg := this.SearchGui.AddText(
+            "x14 y12 w" (searchWidth - 28) " h38 Disabled Background" pillBgColor
+        )
+        SetRoundedControl(pillBg.Hwnd, 10)
+
+        focusBar := this.SearchGui.AddText(
+            "x24 y49 w" (searchWidth - 48) " h2 Disabled Background" this.Theme.Accent
+        )
+        SetRoundedControl(focusBar.Hwnd, 1)
+
+        this.SearchIconHandle := CreateFluentSearchIcon(18, this.Theme.Accent, this.DpiScale)
+        if this.SearchIconHandle {
+            this.SearchGui.AddPicture(
+                "x26 y22 w18 h18 BackgroundTrans",
+                "HICON:*" this.SearchIconHandle
+            )
+        } else {
+            prefix := this.SearchGui.AddText(
+                "x24 y19 w22 h24 Center 0x200 BackgroundTrans",
+                "/"
+            )
+            prefix.SetFont("s12 Bold c" this.Theme.Accent, "Segoe UI Variable Text")
+        }
+
+        this.SearchEdit := this.SearchGui.AddEdit(
+            "x52 y20 w" (searchWidth - 166) " h24 -E0x200 Background" pillBgColor " c" this.Theme.Title,
+            this.SearchQuery
+        )
+        this.SearchEdit.SetFont("s11.5 Norm", "Segoe UI Variable Text")
+        placeholder := "跨桌面搜索应用、窗口标题、桌面名或拼音首字母…"
+        try SendMessage(0x1501, 1, StrPtr(placeholder), this.SearchEdit.Hwnd) ; EM_SETCUEBANNER
+        this.SearchEdit.OnEvent("Change", ObjBindMethod(this, "OnSearchEditChange"))
+
+        this.SearchCountText := this.SearchGui.AddText(
+            "x" (searchWidth - 106) " y20 w82 h22 Center 0x200 Background" badgeBgColor,
+            ""
+        )
+        this.SearchCountText.SetFont("s8.5 Bold c" this.Theme.Secondary, "Segoe UI Variable Text")
+        SetRoundedControl(this.SearchCountText.Hwnd, 11)
+
+        this.SearchGui.AddText("x14 y59 w" (searchWidth - 28) " h1 Disabled Background" dividerColor)
+
+        this.SearchEmptyLabel := this.SearchGui.AddText(
+            "x14 y" (headerHeight + 12) " w" (searchWidth - 28) " h42 Hidden Center 0x200 BackgroundTrans",
+            "没有匹配的跨桌面窗口"
+        )
+        this.SearchEmptyLabel.SetFont("s10 c" this.Theme.PlaceholderText, "Segoe UI Variable Text")
+
+        selectedRowBg := this.Theme.IsDark ? "242B36" : "E6EFFA"
+
+        Loop this.SearchMaxVisibleRows {
+            rowIndex := A_Index
+            y := headerHeight + 8 + (rowIndex - 1) * rowHeight
+            ; 未选中行不显示底块，保持毛玻璃通透感；仅选中行呈现柔和圆角高亮卡片。
+            bg := this.SearchGui.AddText(
+                "x14 y" y " w" (leftPaneWidth - 14) " h" (rowHeight - 6) " Hidden Background" selectedRowBg
+            )
+            SetRoundedControl(bg.Hwnd, 9)
+            accentBar := this.SearchGui.AddText(
+                "x16 y" (y + 10) " w3 h" (rowHeight - 26) " Hidden Background" this.Theme.Accent
+            )
+            SetRoundedControl(accentBar.Hwnd, 2)
+            iconPic := this.SearchGui.AddPicture(
+                "x28 y" (y + 8) " w30 h30 Hidden"
+            )
+            fallback := this.SearchGui.AddText(
+                "x28 y" (y + 8) " w30 h30 Hidden Center 0x200 Background" this.Theme.Preview
+            )
+            fallback.SetFont("s11 Bold c" this.Theme.Header, "Segoe UI Variable Text")
+            SetRoundedControl(fallback.Hwnd, 7)
+
+            titleText := this.SearchGui.AddText(
+                "x70 y" (y + 5) " w362 h20 Hidden 0x4000 BackgroundTrans",
+                ""
+            )
+            titleText.SetFont("s10 Bold c" this.Theme.Title, "Segoe UI Variable Text")
+
+            subText := this.SearchGui.AddText(
+                "x70 y" (y + 26) " w362 h16 Hidden 0x4000 BackgroundTrans",
+                ""
+            )
+            subText.SetFont("s8.5 Norm c" this.Theme.Secondary, "Segoe UI Variable Text")
+
+            badgeText := this.SearchGui.AddText(
+                "x442 y" (y + 12) " w94 h22 Hidden Center 0x200 0x4000 Background" badgeBgColor,
+                ""
+            )
+            badgeText.SetFont("s8 Bold c" this.Theme.Header, "Segoe UI Variable Text")
+            SetRoundedControl(badgeText.Hwnd, 11)
+
+            ; 覆盖整行的透明点击热区，确保点击未选中行的空白处也能直接跳转。
+            hit := this.SearchGui.AddText(
+                "x14 y" y " w" (leftPaneWidth - 14) " h" (rowHeight - 6) " Hidden BackgroundTrans",
+                ""
+            )
+            for ctrl in [hit, bg, accentBar, iconPic, fallback, titleText, subText, badgeText]
+                ctrl.OnEvent("Click", ObjBindMethod(this, "OnSearchRowClick", rowIndex))
+
+            this.SearchRowSlots.Push({
+                Hit: hit,
+                Bg: bg,
+                AccentBar: accentBar,
+                Icon: iconPic,
+                Fallback: fallback,
+                Title: titleText,
+                Sub: subText,
+                Badge: badgeText,
+                IconKey: "",
+                HasIcon: false
+            })
+        }
+
+        ; 右侧实时 DWM 窗口缩略图预览区（Spotlight / Raycast 分栏风格）
+        this.SearchPreviewDivider := this.SearchGui.AddText(
+            "x" (rightPaneX - 9) " y" (headerHeight + 10) " w1 h260 Hidden Disabled Background" dividerColor
+        )
+        previewCardBg := this.Theme.IsDark ? "14171D" : "E9EEF5"
+        this.SearchPreviewCard := this.SearchGui.AddText(
+            "x" rightPaneX " y" (headerHeight + 12) " w" rightPaneWidth " h218 Hidden Background" previewCardBg
+        )
+        SetRoundedControl(this.SearchPreviewCard.Hwnd, 10)
+        this.SearchPreviewCard.OnEvent("Click", (*) => this.CommitSearchSelection())
+
+        this.SearchPreviewIcon := this.SearchGui.AddPicture(
+            "x" (rightPaneX + Floor((rightPaneWidth - 48) / 2)) " y" (headerHeight + 76) " w48 h48 Hidden BackgroundTrans"
+        )
+        this.SearchPreviewFallbackText := this.SearchGui.AddText(
+            "x" (rightPaneX + 16) " y" (headerHeight + 134) " w" (rightPaneWidth - 32) " h24 Hidden Center 0x200 BackgroundTrans",
+            ""
+        )
+        this.SearchPreviewFallbackText.SetFont("s9 Norm c" this.Theme.Secondary, "Segoe UI Variable Text")
+
+        this.SearchPreviewTitle := this.SearchGui.AddText(
+            "x" (rightPaneX + 4) " y" (headerHeight + 240) " w" (rightPaneWidth - 8) " h22 Hidden 0x4000 BackgroundTrans",
+            ""
+        )
+        this.SearchPreviewTitle.SetFont("s9.5 Bold c" this.Theme.Title, "Segoe UI Variable Text")
+
+        this.SearchPreviewMeta := this.SearchGui.AddText(
+            "x" (rightPaneX + 4) " y" (headerHeight + 263) " w" (rightPaneWidth - 8) " h18 Hidden 0x4000 BackgroundTrans",
+            ""
+        )
+        this.SearchPreviewMeta.SetFont("s8.5 Norm c" this.Theme.Secondary, "Segoe UI Variable Text")
+
+        this.SearchFooterDivider := this.SearchGui.AddText(
+            "x14 y0 w" (searchWidth - 28) " h1 Hidden Disabled Background" dividerColor
+        )
+        this.SearchFooterBar := this.SearchGui.AddText(
+            "x18 y0 w" (searchWidth - 36) " h24 Hidden Center 0x200 BackgroundTrans",
+            "↑ / ↓ 或 Tab 选择   ·   Enter 跨桌面直达   ·   Ctrl+F 全选   ·   Esc 清空 / 退出"
+        )
+        this.SearchFooterBar.SetFont("s8 Norm c" this.Theme.Hint, "Segoe UI Variable Text")
+    }
+
+    OnSearchEditChange(*) {
+        if this.Closed || !this.SearchMode
+            return
+        SetTimer this.SearchDebounceTimer, -30
+    }
+
+    ApplySearchFilter() {
+        if this.Closed || !this.SearchMode || !IsObject(this.SearchEdit)
+            return
+        query := Trim(this.SearchEdit.Value)
+        this.SearchQuery := query
+        this.SearchItems := SearchVirtualDesktopItems(this.Snapshot, query)
+        this.SearchSelectedIndex := 1
+        this.SearchScrollStart := 1
+        this.RenderSearchResults()
+        this.SyncDesktopHighlightToSearchSelection()
+    }
+
+    RenderSearchResults() {
+        if !IsObject(this.SearchGui)
+            return
+
+        searchWidth := 940
+        rightPaneX := 566
+        rightPaneWidth := searchWidth - rightPaneX - 14 ; 360
+        rowHeight := 52
+        headerHeight := 60
+        footerHeight := 30
+        total := this.SearchItems.Length
+
+        if IsObject(this.SearchCountText)
+            this.SearchCountText.Text := total = 0 ? "无匹配" : total " 个窗口"
+
+        visibleRows := Min(total, this.SearchMaxVisibleRows)
+        if total > 0 {
+            this.SearchSelectedIndex := Min(Max(1, this.SearchSelectedIndex), total)
+            if this.SearchSelectedIndex < this.SearchScrollStart
+                this.SearchScrollStart := this.SearchSelectedIndex
+            else if this.SearchSelectedIndex >= this.SearchScrollStart + visibleRows
+                this.SearchScrollStart := this.SearchSelectedIndex - visibleRows + 1
+            this.SearchScrollStart := Max(1, Min(this.SearchScrollStart, total - visibleRows + 1))
+        } else {
+            this.SearchSelectedIndex := 1
+            this.SearchScrollStart := 1
+        }
+
+        currentBadgeBg := this.Theme.IsDark ? "1A3147" : "D8EAFA"
+        currentBadgeFg := this.Theme.Accent
+        otherBadgeBg := this.Theme.IsDark ? "232832" : "EBEFF5"
+        otherBadgeFg := this.Theme.IsDark ? "B4BCC8" : "5A6370"
+
+        this.SearchEmptyLabel.Visible := (total = 0)
+
+        Loop this.SearchMaxVisibleRows {
+            rowIndex := A_Index
+            slot := this.SearchRowSlots[rowIndex]
+            if rowIndex > visibleRows {
+                slot.Hit.Visible := false
+                slot.Bg.Visible := false
+                slot.AccentBar.Visible := false
+                slot.Icon.Visible := false
+                slot.Fallback.Visible := false
+                slot.Title.Visible := false
+                slot.Sub.Visible := false
+                slot.Badge.Visible := false
+                continue
+            }
+
+            itemIndex := this.SearchScrollStart + rowIndex - 1
+            item := this.SearchItems[itemIndex]
+            isSelected := (itemIndex = this.SearchSelectedIndex)
+
+            slot.Hit.Visible := true
+            slot.Bg.Visible := isSelected
+            slot.AccentBar.Visible := isSelected
+
+            iconKey := item.AppKey
+            if slot.IconKey != iconKey {
+                handle := GlobalSwitcherGetIcon(
+                    item.ProcessPath,
+                    Max(30, Round(30 * this.DpiScale)),
+                    item.Window.Hwnd,
+                    iconKey
+                )
+                slot.HasIcon := false
+                if handle {
+                    try {
+                        slot.Icon.Value := "HICON:*" handle
+                        slot.HasIcon := true
+                    }
+                }
+                slot.Fallback.Text := StrUpper(SubStr(item.AppName, 1, 1))
+                slot.IconKey := iconKey
+            }
+            slot.Icon.Visible := slot.HasIcon
+            slot.Fallback.Visible := !slot.HasIcon
+
+            winTitle := item.Window.Title != "" ? item.Window.Title : item.AppName
+            slot.Title.Text := winTitle
+            slot.Title.Visible := true
+
+            subLabel := item.AppName
+            if item.Window.State = "已最小化"
+                subLabel .= " · 已最小化"
+            slot.Sub.Text := subLabel
+            slot.Sub.Visible := true
+
+            slot.Badge.Opt("Background" (item.IsCurrentDesktop ? currentBadgeBg : otherBadgeBg))
+            slot.Badge.SetFont("s8 Bold c" (item.IsCurrentDesktop ? currentBadgeFg : otherBadgeFg), "Segoe UI Variable Text")
+            slot.Badge.Text := item.DesktopBadge
+            slot.Badge.Visible := true
+
+            ; 选中态背景切换后刷新透明文字控件，防止背景色块遮挡文字。
+            slot.Title.Redraw()
+            slot.Sub.Redraw()
+        }
+
+        bodyHeight := total = 0 ? 64 : Max(296, visibleRows * rowHeight + 14)
+        footerY := headerHeight + bodyHeight
+        this.SearchPreviewDivider.Move(rightPaneX - 9, headerHeight + 10, 1, Max(1, bodyHeight - 20))
+        this.SearchPreviewDivider.Visible := (total > 0)
+        this.SearchFooterDivider.Move(14, footerY, searchWidth - 28, 1)
+        this.SearchFooterDivider.Visible := true
+        this.SearchFooterBar.Move(18, footerY + 3, searchWidth - 36, 24)
+        this.SearchFooterBar.Visible := true
+
+        searchHeight := footerY + footerHeight
+        physW := Round(searchWidth * this.DpiScale)
+        physH := Round(searchHeight * this.DpiScale)
+        searchX := this.WorkArea.Left + Floor((this.WorkArea.Right - this.WorkArea.Left - physW) / 2)
+        searchY := this.MainY + Round((this.MainHeight + 14) * this.DpiScale)
+        if searchY + physH > this.WorkArea.Bottom - 12
+            searchY := Max(this.WorkArea.Top + 12, this.WorkArea.Bottom - physH - 12)
+        this.SearchGui.Show("x" searchX " y" searchY " w" searchWidth " h" searchHeight " NoActivate")
+
+        this.UpdateSearchPreview(rightPaneX, rightPaneWidth, headerHeight)
+    }
+
+    ClearSearchPreviewThumbnail() {
+        if this.SearchPreviewThumbnail {
+            UnregisterDwmThumbnail(this.SearchPreviewThumbnail)
+            this.SearchPreviewThumbnail := 0
+        }
+        this.SearchPreviewHwnd := 0
+    }
+
+    UpdateSearchPreview(rightPaneX, rightPaneWidth, headerHeight) {
+        if !IsObject(this.SearchGui)
+            return
+
+        if this.SearchItems.Length = 0 {
+            this.ClearSearchPreviewThumbnail()
+            this.SearchPreviewCard.Visible := false
+            this.SearchPreviewIcon.Visible := false
+            this.SearchPreviewFallbackText.Visible := false
+            this.SearchPreviewTitle.Visible := false
+            this.SearchPreviewMeta.Visible := false
+            return
+        }
+
+        item := this.SearchItems[this.SearchSelectedIndex]
+        win := item.Window
+
+        this.SearchPreviewCard.Visible := true
+        this.SearchPreviewTitle.Text := win.Title != "" ? win.Title : item.AppName
+        this.SearchPreviewTitle.Visible := true
+        metaText := item.AppName "  ·  " item.DesktopBadge
+        if win.State = "已最小化"
+            metaText .= "  ·  已最小化"
+        this.SearchPreviewMeta.Text := metaText
+        this.SearchPreviewMeta.Visible := true
+
+        thumbX := rightPaneX + 6
+        thumbY := headerHeight + 18
+        thumbW := rightPaneWidth - 12
+        thumbH := 206
+
+        if win.State != "已最小化" {
+            if this.SearchPreviewHwnd = win.Hwnd && this.SearchPreviewThumbnail {
+                if UpdateDwmThumbnail(this.SearchPreviewThumbnail, this.SearchGui.Hwnd, thumbX, thumbY, thumbW, thumbH) {
+                    this.SearchPreviewIcon.Visible := false
+                    this.SearchPreviewFallbackText.Visible := false
+                    return
+                }
+            }
+            this.ClearSearchPreviewThumbnail()
+            thumb := RegisterDwmThumbnail(this.SearchGui.Hwnd, win.Hwnd, thumbX, thumbY, thumbW, thumbH)
+            if thumb {
+                this.SearchPreviewThumbnail := thumb
+                this.SearchPreviewHwnd := win.Hwnd
+                this.SearchPreviewIcon.Visible := false
+                this.SearchPreviewFallbackText.Visible := false
+                return
+            }
+        } else {
+            this.ClearSearchPreviewThumbnail()
+        }
+
+        ; 最小化窗口或 DWM 缩略图不可用时显示居中大图标与柔和说明。
+        if this.SearchPreviewIconKey != item.AppKey {
+            bigIcon := GlobalSwitcherGetIcon(
+                item.ProcessPath,
+                Max(48, Round(48 * this.DpiScale)),
+                win.Hwnd,
+                item.AppKey
+            )
+            if bigIcon {
+                try this.SearchPreviewIcon.Value := "HICON:*" bigIcon
+            }
+            this.SearchPreviewIconKey := item.AppKey
+        }
+        this.SearchPreviewIcon.Visible := true
+        this.SearchPreviewFallbackText.Text := win.State = "已最小化" ? "窗口已最小化，按 Enter 恢复并切换" : "实时预览不可用，按 Enter 直接切换"
+        this.SearchPreviewFallbackText.Visible := true
+    }
+
+    SyncDesktopHighlightToSearchSelection() {
+        if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
+            return
+        item := this.SearchItems[this.SearchSelectedIndex]
+        if item.DesktopNum >= 1 && item.DesktopNum <= this.Desktops.Length
+            && item.DesktopNum != this.SelectedDesktopIndex {
+            this.SelectedDesktopIndex := item.DesktopNum
+            this.EnsureDesktopVisible()
+            this.BuildDesktopStrip()
+            this.PositionAndShowDesktopStrip(false, true)
+            this.UpdateDesktopSelection()
+        }
+    }
+
+    MoveSearchSelection(delta) {
+        if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
+            return
+        next := this.SearchSelectedIndex + delta
+        while next < 1
+            next += this.SearchItems.Length
+        while next > this.SearchItems.Length
+            next -= this.SearchItems.Length
+        this.SearchSelectedIndex := next
+        this.RenderSearchResults()
+        this.SyncDesktopHighlightToSearchSelection()
+    }
+
+    MoveSearchBoundary(toEnd := false) {
+        if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
+            return
+        this.SearchSelectedIndex := toEnd ? this.SearchItems.Length : 1
+        this.RenderSearchResults()
+        this.SyncDesktopHighlightToSearchSelection()
+    }
+
+    OnSearchRowClick(rowIndex, *) {
+        if this.Closed || !this.SearchMode
+            return
+        itemIndex := this.SearchScrollStart + rowIndex - 1
+        if itemIndex < 1 || itemIndex > this.SearchItems.Length
+            return
+        this.SearchSelectedIndex := itemIndex
+        this.CommitSearchSelection()
+    }
+
+    CommitSearchSelection() {
+        if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
+            return
+        item := this.SearchItems[this.SearchSelectedIndex]
+        this.Close()
+        ActivateWindowRecord(item.Window)
+    }
+
+    HandleSearchEscape() {
+        if this.Closed || !this.SearchMode
+            return
+        if IsObject(this.SearchEdit) && Trim(this.SearchEdit.Value) != "" {
+            this.SearchEdit.Value := ""
+            SetTimer this.SearchDebounceTimer, 0
+            this.ApplySearchFilter()
+            return
+        }
+        this.ExitSearchMode()
+    }
+
+    ExitSearchMode() {
+        if this.Closed || !this.SearchMode
+            return
+        SetTimer this.SearchDebounceTimer, 0
+        this.ClearSearchPreviewThumbnail()
+        this.SearchMode := false
+        this.SearchQuery := ""
+        if IsObject(this.SearchEdit)
+            this.SearchEdit.Value := ""
+        if IsObject(this.SearchGui)
+            try this.SearchGui.Hide()
+        this.UpdateHintBarText()
+        if this.ShouldShowAppBar()
+            this.BuildAndShowAppBar(false)
+        if this.AppPreviewExpanded
+            this.ShowAppWindowPreviews(false)
+        this.FocusCheckReadyAt := A_TickCount + 200
+        try WinActivate "ahk_id " this.Window.Hwnd
     }
 
     ClearDynamicThumbIcons() {
@@ -2004,6 +2541,10 @@ class VirtualDesktopPanel {
             SetTimer this.RefreshTimer, 0
             this.RefreshTimer := 0
         }
+        if this.SearchDebounceTimer {
+            SetTimer this.SearchDebounceTimer, 0
+            this.SearchDebounceTimer := 0
+        }
         for anim in [this.DesktopAnimation, this.AppAnimation, this.PreviewAnimation] {
             this.ResetOutlineAnimation(anim)
             anim.Timer := 0
@@ -2015,17 +2556,36 @@ class VirtualDesktopPanel {
                 slot.Thumbnail := 0
             }
         }
+        this.ClearSearchPreviewThumbnail()
         UnregisterDwmThumbnails(this.Thumbnails)
         this.Thumbnails := []
         this.ClearOwnedIcons()
 
-        for win in [this.PreviewOutline, this.AppOutline, this.DesktopOutline, this.PreviewGui, this.AppBarGui, this.Window] {
+        for win in [this.PreviewOutline, this.AppOutline, this.DesktopOutline, this.SearchGui, this.PreviewGui, this.AppBarGui, this.Window] {
             if IsObject(win)
                 try win.Destroy()
+        }
+        if this.SearchIconHandle {
+            try DllCall("user32\DestroyIcon", "Ptr", this.SearchIconHandle)
+            this.SearchIconHandle := 0
         }
         this.PreviewOutline := 0
         this.AppOutline := 0
         this.DesktopOutline := 0
+        this.SearchGui := 0
+        this.SearchEdit := 0
+        this.SearchCountText := 0
+        this.SearchEmptyLabel := 0
+        this.SearchFooterBar := 0
+        this.SearchFooterDivider := 0
+        this.SearchPreviewDivider := 0
+        this.SearchPreviewCard := 0
+        this.SearchPreviewIcon := 0
+        this.SearchPreviewFallbackText := 0
+        this.SearchPreviewTitle := 0
+        this.SearchPreviewMeta := 0
+        this.SearchRowSlots := []
+        this.SearchItems := []
         this.PreviewGui := 0
         this.AppBarGui := 0
         this.Window := 0

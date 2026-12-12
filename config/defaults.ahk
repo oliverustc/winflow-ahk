@@ -78,3 +78,41 @@ global VIRTUAL_DESKTOP_PANEL_SHOW_HINTS := true
 global VIRTUAL_DESKTOP_OSD_ENABLED := true
 global VIRTUAL_DESKTOP_OSD_DURATION_MS := 650
 
+; 窗口切换器搜索别名表（键为小写应用名/进程名去 .exe，值为空格分隔的中文或缩写别名）。
+; 可在 user_config.local.ahk 中追加或覆盖，例如：SWITCHER_SEARCH_ALIASES["myapp"] := "我的应用 wdyy"
+global SWITCHER_SEARCH_ALIASES := Map(
+    "wechat", "微信 wx wechat weixin",
+    "weixin", "微信 wx wechat weixin",
+    "wxwork", "企业微信 qywx wecom",
+    "qq", "qq 腾讯 tim",
+    "code", "vscode vsc visual studio code 代码编辑器",
+    "vscodium", "vscodium codium 编辑器",
+    "chrome", "chrome 谷歌浏览器 google",
+    "chromium", "chromium 浏览器",
+    "msedge", "edge 微软浏览器 microsoft edge",
+    "firefox", "firefox 火狐浏览器",
+    "zen", "zen 浏览器",
+    "windowsterminal", "terminal wt 终端 命令行 powershell",
+    "wt", "terminal wt 终端 命令行 powershell",
+    "explorer", "explorer 资源管理器 文件夹 文件管理器",
+    "winword", "word 文档 doc docx",
+    "powerpnt", "powerpoint ppt 演示文稿 幻灯片",
+    "excel", "excel 表格 xls xlsx",
+    "obsidian", "obsidian ob 笔记",
+    "zotero", "zotero 文献 论文",
+    "thunderbird", "thunderbird 邮件 邮箱 mail",
+    "notepad", "notepad 记事本 文本",
+    "notepad++", "notepad++ npp 记事本",
+    "wps", "wps 办公 文档 表格 ppt",
+    "dingtalk", "钉钉 dd dingtalk",
+    "feishu", "飞书 fs feishu lark",
+    "lark", "飞书 fs feishu lark",
+    "cloudmusic", "网易云音乐 wyy wyyyy music 音乐",
+    "qqmusic", "qq音乐 music 音乐",
+    "bilibili", "哔哩哔哩 b站 blbl bilibili",
+    "clash-verge", "clash 代理 proxy 梯子",
+    "taskmgr", "任务管理器 rwglq taskmgr",
+    "mstsc", "远程桌面 yczm rdp mstsc",
+    "snippingtool", "截图 jt snipping"
+)
+

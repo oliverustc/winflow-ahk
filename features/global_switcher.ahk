@@ -5,6 +5,7 @@
 #Include %A_ScriptDir%\lib\switcher_appearance.ahk
 #Include %A_ScriptDir%\lib\dwm_thumbnail.ahk
 #Include %A_ScriptDir%\lib\global_switcher_resources.ahk
+#Include %A_ScriptDir%\lib\switcher_search.ahk
 
 global activeGlobalAppSwitcher := 0
 
@@ -17,6 +18,10 @@ IsGlobalAppSwitcherOpen() {
     return IsObject(activeGlobalAppSwitcher)
         && !activeGlobalAppSwitcher.Closed
 }
+IsGlobalAppSwitcherSearchOpen() {
+    global activeGlobalAppSwitcher
+    return IsGlobalAppSwitcherOpen() && activeGlobalAppSwitcher.SearchMode
+}
 
 ActivateGlobalSwitcherWindow(window) {
     return ActivateWindowRecord(window)
@@ -24,6 +29,7 @@ ActivateGlobalSwitcherWindow(window) {
 
 class GlobalAppSwitcher {
     __New(apps, originHwnd, direction := 1) {
+        this.AllApps := apps
         this.Apps := apps
         this.OriginHwnd := originHwnd
         this.SelectedAppIndex := this.GetInitialIndex(direction)
@@ -33,6 +39,14 @@ class GlobalAppSwitcher {
         this.FocusLayer := "previews"
         this.Pinned := false
         this.ReleaseArmed := true
+        this.SearchMode := false
+        this.SearchQuery := ""
+        this.SearchGui := 0
+        this.SearchEdit := 0
+        this.SearchCountText := 0
+        this.SearchIconHandle := 0
+        this.EmptySearchLabel := 0
+        this.SearchDebounceTimer := ObjBindMethod(this, "ApplySearchFilter")
         this.PreviewColumns := 1
         this.PreviewRows := 1
         this.SelectionAnimation := {Initialized: false, Active: false}
@@ -94,23 +108,30 @@ class GlobalAppSwitcher {
         visibleCount := Min(this.Apps.Length, configuredCount)
         if !this.HasOwnProp("VisibleStart")
             this.VisibleStart := 1
-        this.VisibleStart := Max(
-            1,
-            Min(this.VisibleStart, this.Apps.Length - visibleCount + 1)
-        )
+        if visibleCount > 0 {
+            this.VisibleStart := Max(
+                1,
+                Min(this.VisibleStart, this.Apps.Length - visibleCount + 1)
+            )
+        } else {
+            this.VisibleStart := 1
+        }
         this.VisibleCount := visibleCount
-        this.HasPreviousApps := this.VisibleStart > 1
-        this.HasNextApps := this.VisibleStart + visibleCount - 1 < this.Apps.Length
+        this.HasPreviousApps := visibleCount > 0 && this.VisibleStart > 1
+        this.HasNextApps := visibleCount > 0 && this.VisibleStart + visibleCount - 1 < this.Apps.Length
         this.OverflowWidth := Round(this.ItemWidth / 2)
         this.IconAreaOffset := this.HasPreviousApps ? this.OverflowWidth : 0
-        this.MainWidth := this.Padding * 2 + visibleCount * this.ItemWidth
-            + (this.HasPreviousApps ? this.OverflowWidth : 0)
-            + (this.HasNextApps ? this.OverflowWidth : 0)
+        this.MainWidth := visibleCount > 0
+            ? this.Padding * 2 + visibleCount * this.ItemWidth
+                + (this.HasPreviousApps ? this.OverflowWidth : 0)
+                + (this.HasNextApps ? this.OverflowWidth : 0)
+            : 320
         this.MainHeight := this.Padding * 2 + this.ItemHeight
 
         if this.HasOwnProp("Window") {
             this.BuildVisibleIcons()
             this.BuildOverflowIndicators()
+            this.UpdateEmptySearchLabel()
             return
         }
 
@@ -124,6 +145,23 @@ class GlobalAppSwitcher {
         this.Window.OnEvent("Escape", ObjBindMethod(this, "Cancel"))
         this.BuildVisibleIcons()
         this.BuildOverflowIndicators()
+        this.UpdateEmptySearchLabel()
+    }
+
+    UpdateEmptySearchLabel() {
+        if !IsObject(this.EmptySearchLabel) {
+            this.EmptySearchLabel := this.Window.AddText(
+                "x0 y0 w320 h70 Hidden Center 0x200 BackgroundTrans",
+                "没有匹配的应用或窗口"
+            )
+            this.EmptySearchLabel.SetFont("s10 c" this.Theme.PlaceholderText, "Segoe UI Variable Text")
+        }
+        if this.VisibleCount = 0 {
+            this.EmptySearchLabel.Move(0, this.Padding, this.MainWidth, this.ItemHeight)
+            this.EmptySearchLabel.Visible := true
+        } else {
+            this.EmptySearchLabel.Visible := false
+        }
     }
 
     BuildVisibleIcons() {
@@ -341,6 +379,13 @@ class GlobalAppSwitcher {
     }
 
     UpdateSelection() {
+        if this.Apps.Length = 0 || this.VisibleCount = 0 {
+            if IsObject(this.SelectionOutline) {
+                this.ResetOutlineAnimation(this.SelectionAnimation)
+                try DllCall("user32\ShowWindow", "Ptr", this.SelectionOutline.Hwnd, "Int", 0)
+            }
+            return
+        }
         visibleIndex := this.SelectedAppIndex - this.VisibleStart + 1
         if visibleIndex < 1 || visibleIndex > this.VisibleCount
             return
@@ -371,15 +416,31 @@ class GlobalAppSwitcher {
     ShowPreviews(rebuild := false) {
         if this.Closed
             return
+        if this.Apps.Length = 0 {
+            this.HidePreviews()
+            return
+        }
         if IsObject(this.PreviewGui) && !rebuild
             return
 
+        this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
         app := this.Apps[this.SelectedAppIndex]
-        if app.Windows.Length = 0
+        if app.Windows.Length = 0 {
+            this.HidePreviews()
             return
+        }
         this.PreviewOpen := true
-        this.SelectedWindowIndex := Min(this.SelectedWindowIndex, app.Windows.Length)
+        this.SelectedWindowIndex := Min(Max(1, this.SelectedWindowIndex), app.Windows.Length)
         this.BuildPreviewGui(app)
+    }
+
+    HidePreviews() {
+        this.PreviewOpen := false
+        this.ResetOutlineAnimation(this.PreviewAnimation)
+        if IsObject(this.PreviewOutline)
+            try DllCall("user32\ShowWindow", "Ptr", this.PreviewOutline.Hwnd, "Int", 0)
+        if IsObject(this.PreviewGui)
+            try this.PreviewGui.Hide()
     }
 
     BuildPreviewGui(app) {
@@ -751,6 +812,8 @@ class GlobalAppSwitcher {
             return false
         if hwnd = this.Window.Hwnd
             return true
+        if IsObject(this.SearchGui) && hwnd = this.SearchGui.Hwnd
+            return true
         if IsObject(this.PreviewGui) && hwnd = this.PreviewGui.Hwnd
             return true
         if IsObject(this.SelectionOutline) && hwnd = this.SelectionOutline.Hwnd
@@ -760,9 +823,188 @@ class GlobalAppSwitcher {
         return false
     }
 
-    Commit(*) {
+    EnterSearchMode() {
         if this.Closed
             return
+        this.Pinned := true
+        this.ReleaseArmed := false
+        this.SearchMode := true
+        this.BuildAndShowSearchGui()
+        this.UpdateSearchCountLabel()
+        try WinActivate "ahk_id " this.SearchGui.Hwnd
+        try this.SearchEdit.Focus()
+        this.SelectAllSearchText()
+    }
+
+    SelectAllSearchText() {
+        if IsObject(this.SearchEdit)
+            try SendMessage(0x00B1, 0, -1, this.SearchEdit.Hwnd) ; EM_SETSEL
+    }
+
+    BuildAndShowSearchGui() {
+        searchWidth := 468
+        searchHeight := 54
+        if !IsObject(this.SearchGui) {
+            this.SearchGui := Gui(
+                "+AlwaysOnTop -Caption +ToolWindow +Owner" this.Window.Hwnd,
+                "搜索应用与窗口"
+            )
+            this.SearchGui.BackColor := GetWindowSwitcherBackColor(this.Theme)
+            this.SearchGui.MarginX := 0
+            this.SearchGui.MarginY := 0
+            ApplyWindowSwitcherBackdrop(this.SearchGui.Hwnd, this.Theme.IsDark)
+
+            ; 一体式 Spotlight / Fluent 搜索胶囊底板，彻底消除生硬的独立矩形文本框感。
+            pillBgColor := this.Theme.IsDark ? "14171D" : "FFFFFF"
+            badgeBgColor := this.Theme.IsDark ? "232832" : "EEF2F7"
+            pillBorderColor := this.Theme.IsDark ? "2A303B" : "D6DCE5"
+
+            pillBorder := this.SearchGui.AddText(
+                "x9 y7 w" (searchWidth - 18) " h40 Disabled Background" pillBorderColor
+            )
+            SetRoundedControl(pillBorder.Hwnd, 11)
+
+            pillBg := this.SearchGui.AddText(
+                "x10 y8 w" (searchWidth - 20) " h38 Disabled Background" pillBgColor
+            )
+            SetRoundedControl(pillBg.Hwnd, 10)
+
+            ; 底部 2px WinUI 3 风格焦点强调光条。
+            focusBar := this.SearchGui.AddText(
+                "x20 y45 w" (searchWidth - 40) " h2 Disabled Background" this.Theme.Accent
+            )
+            SetRoundedControl(focusBar.Hwnd, 1)
+
+            this.SearchIconHandle := CreateFluentSearchIcon(18, this.Theme.Accent, this.DpiScale)
+            if this.SearchIconHandle {
+                this.SearchGui.AddPicture(
+                    "x22 y18 w18 h18 BackgroundTrans",
+                    "HICON:*" this.SearchIconHandle
+                )
+            } else {
+                fallbackIcon := this.SearchGui.AddText(
+                    "x20 y15 w22 h24 Center 0x200 BackgroundTrans",
+                    "/"
+                )
+                fallbackIcon.SetFont("s12 Bold c" this.Theme.Accent, "Segoe UI Variable Text")
+            }
+
+            this.SearchEdit := this.SearchGui.AddEdit(
+                "x48 y16 w318 h24 -E0x200 Background" pillBgColor " c" this.Theme.Title,
+                this.SearchQuery
+            )
+            this.SearchEdit.SetFont("s11.5 Norm", "Segoe UI Variable Text")
+            placeholder := "搜索应用、窗口标题或拼音首字母…"
+            try SendMessage(0x1501, 1, StrPtr(placeholder), this.SearchEdit.Hwnd) ; EM_SETCUEBANNER
+            this.SearchEdit.OnEvent("Change", ObjBindMethod(this, "OnSearchEditChange"))
+
+            this.SearchCountText := this.SearchGui.AddText(
+                "x374 y16 w72 h22 Center 0x200 Background" badgeBgColor,
+                ""
+            )
+            this.SearchCountText.SetFont("s8.5 Bold c" this.Theme.Secondary, "Segoe UI Variable Text")
+            SetRoundedControl(this.SearchCountText.Hwnd, 11)
+        }
+
+        physW := Round(searchWidth * this.DpiScale)
+        physH := Round(searchHeight * this.DpiScale)
+        searchX := this.WorkArea.Left + Floor((this.WorkArea.Right - this.WorkArea.Left - physW) / 2)
+        searchY := Max(
+            this.WorkArea.Top + Round(10 * this.DpiScale),
+            this.MainY - physH - Round(12 * this.DpiScale)
+        )
+        this.SearchGui.Show("x" searchX " y" searchY " w" searchWidth " h" searchHeight)
+    }
+
+    OnSearchEditChange(*) {
+        if this.Closed || !this.SearchMode
+            return
+        SetTimer this.SearchDebounceTimer, -30
+    }
+
+    ApplySearchFilter() {
+        if this.Closed || !this.SearchMode || !IsObject(this.SearchEdit)
+            return
+        query := Trim(this.SearchEdit.Value)
+        this.SearchQuery := query
+        filtered := FilterGlobalSwitcherApps(this.AllApps, query)
+        this.Apps := filtered
+        this.VisibleStart := 1
+        this.SelectedAppIndex := 1
+        this.SelectedWindowIndex := 1
+        this.RefreshMainGui()
+        if this.Apps.Length > 0 {
+            this.ShowPreviews(true)
+            this.UpdateFocusVisuals()
+        } else {
+            this.HidePreviews()
+            this.UpdateSelection()
+        }
+        this.UpdateSearchCountLabel()
+    }
+
+    UpdateSearchCountLabel() {
+        if !IsObject(this.SearchCountText)
+            return
+        if this.Apps.Length = 0 {
+            this.SearchCountText.Text := "无匹配"
+            return
+        }
+        this.SearchCountText.Text := this.Apps.Length " / " this.AllApps.Length
+    }
+
+    SearchMoveVertical(direction) {
+        if this.Closed || this.Apps.Length = 0
+            return
+        app := this.Apps[this.SelectedAppIndex]
+        if app.Windows.Length > 1 && this.PreviewOpen {
+            this.MovePreview(direction)
+            return
+        }
+        this.Move(direction)
+    }
+
+    HandleSearchEscape() {
+        if this.Closed || !this.SearchMode
+            return
+        if IsObject(this.SearchEdit) && Trim(this.SearchEdit.Value) != "" {
+            this.SearchEdit.Value := ""
+            SetTimer this.SearchDebounceTimer, 0
+            this.ApplySearchFilter()
+            return
+        }
+        this.ExitSearchMode(false)
+    }
+
+    ExitSearchMode(clearQuery := true) {
+        if this.Closed || !this.SearchMode
+            return
+        SetTimer this.SearchDebounceTimer, 0
+        this.SearchMode := false
+        if IsObject(this.SearchGui)
+            try this.SearchGui.Hide()
+        if clearQuery && this.SearchQuery != "" {
+            this.SearchQuery := ""
+            if IsObject(this.SearchEdit)
+                this.SearchEdit.Value := ""
+            this.Apps := this.AllApps
+            this.VisibleStart := 1
+            this.SelectedAppIndex := 1
+            this.SelectedWindowIndex := 1
+            this.RefreshMainGui()
+            if this.Apps.Length > 0 {
+                this.ShowPreviews(true)
+                this.UpdateFocusVisuals()
+            }
+        }
+        this.FocusCheckReadyAt := A_TickCount + 200
+        try WinActivate "ahk_id " this.Window.Hwnd
+    }
+
+    Commit(*) {
+        if this.Closed || this.Apps.Length = 0
+            return
+        this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
         app := this.Apps[this.SelectedAppIndex]
         index := this.PreviewOpen ? this.SelectedWindowIndex : 1
         if app.Windows.Length = 0
@@ -913,8 +1155,18 @@ class GlobalAppSwitcher {
         SetTimer this.FocusWatcher, 0
         SetTimer this.ReleaseWatcher, 0
         SetTimer this.CloseWatcher, 0
+        SetTimer this.SearchDebounceTimer, 0
         this.PendingCloses.Clear()
         this.ClosePreviews()
+        if IsObject(this.SearchGui)
+            try this.SearchGui.Destroy()
+        if this.SearchIconHandle {
+            try DllCall("user32\DestroyIcon", "Ptr", this.SearchIconHandle)
+            this.SearchIconHandle := 0
+        }
+        this.SearchGui := 0
+        this.SearchEdit := 0
+        this.SearchCountText := 0
         if IsObject(this.SelectionOutline)
             try this.SelectionOutline.Destroy()
         this.SelectionOutline := 0
