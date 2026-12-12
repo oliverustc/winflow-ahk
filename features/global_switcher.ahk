@@ -200,6 +200,10 @@ class GlobalAppSwitcher {
         if !this.HasOwnProp("VisibleStart")
             this.VisibleStart := 1
         if visibleCount > 0 {
+            if this.SelectedAppIndex < this.VisibleStart
+                this.VisibleStart := this.SelectedAppIndex
+            else if this.SelectedAppIndex > this.VisibleStart + visibleCount - 1
+                this.VisibleStart := this.SelectedAppIndex - visibleCount + 1
             this.VisibleStart := Max(
                 1,
                 Min(this.VisibleStart, this.Apps.Length - visibleCount + 1)
@@ -1050,7 +1054,18 @@ class GlobalAppSwitcher {
         this.SearchCountText.Text := this.Apps.Length " / " this.AllApps.Length
     }
 
+    FlushPendingSearchFilter() {
+        if this.Closed || !this.SearchMode || !IsObject(this.SearchEdit)
+            return
+        if Trim(this.SearchEdit.Value) != this.SearchQuery {
+            if this.SearchDebounceTimer
+                SetTimer this.SearchDebounceTimer, 0
+            this.ApplySearchFilter()
+        }
+    }
+
     SearchMoveVertical(direction) {
+        this.FlushPendingSearchFilter()
         if this.Closed || this.Apps.Length = 0
             return
         app := this.Apps[this.SelectedAppIndex]
@@ -1099,6 +1114,7 @@ class GlobalAppSwitcher {
     }
 
     Commit(*) {
+        this.FlushPendingSearchFilter()
         if this.Closed || this.Apps.Length = 0
             return
         this.SelectedAppIndex := Min(Max(1, this.SelectedAppIndex), this.Apps.Length)
@@ -1122,6 +1138,7 @@ class GlobalAppSwitcher {
     }
 
     CloseSelectedWindow() {
+        this.FlushPendingSearchFilter()
         if this.Closed || this.Apps.Length = 0
             return
 
@@ -1172,7 +1189,7 @@ class GlobalAppSwitcher {
             selectedHwnd := selectedApp.Windows.Length ? selectedApp.Windows[this.SelectedWindowIndex].Hwnd : 0
             completed := []
             for hwnd in this.PendingCloses {
-                if !WinExist("ahk_id " hwnd) {
+                if !DllCall("user32\IsWindow", "Ptr", hwnd, "Int") {
                     for app in this.AllApps {
                         index := app.Windows.Length
                         while index >= 1 {
