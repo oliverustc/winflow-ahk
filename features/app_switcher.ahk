@@ -138,6 +138,8 @@ class AppWindowSwitcher {
         this.FocusWatcher := ObjBindMethod(this, "CloseWhenFocusLost")
         this.FocusCheckReadyAt := 0
         this.RefreshTimer := 0
+        this.PendingCloses := Map()
+        this.CloseWatcher := ObjBindMethod(this, "WatchPendingCloses")
         this.Theme := GetWindowSwitcherTheme()
 
         count := appWindows.Length
@@ -573,6 +575,9 @@ class AppWindowSwitcher {
             return
 
         appWindow := this.AppWindows[this.SelectedIndex]
+        if this.PendingCloses.Has(appWindow.Hwnd)
+            && A_TickCount - this.PendingCloses[appWindow.Hwnd] < 1000
+            return
         if !DllCall("user32\PostMessageW", "Ptr", appWindow.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int") {
             errorCode := A_LastError
             message := errorCode = 5
@@ -581,10 +586,39 @@ class AppWindowSwitcher {
             TrayTip message, this.AppConfig.Name " · 窗口选择器", 2
             return
         }
-        if this.RefreshTimer
-            SetTimer this.RefreshTimer, 0
-        this.RefreshTimer := ObjBindMethod(this, "Refresh")
-        SetTimer this.RefreshTimer, -180
+        this.PendingCloses[appWindow.Hwnd] := A_TickCount
+        this.WatchPendingCloses()
+        if this.PendingCloses.Count && this.CloseWatcher
+            SetTimer this.CloseWatcher, 50
+    }
+
+    WatchPendingCloses() {
+        if this.Closed {
+            if this.CloseWatcher
+                SetTimer this.CloseWatcher, 0
+            return
+        }
+        if !this.PendingCloses.Count {
+            if this.CloseWatcher
+                SetTimer this.CloseWatcher, 0
+            return
+        }
+        closedAny := false
+        done := []
+        for hwnd, startedAt in this.PendingCloses {
+            if !DllCall("user32\IsWindow", "Ptr", hwnd, "Int") {
+                closedAny := true
+                done.Push(hwnd)
+            } else if A_TickCount - startedAt >= 3000 {
+                done.Push(hwnd)
+            }
+        }
+        for hwnd in done
+            this.PendingCloses.Delete(hwnd)
+        if !this.PendingCloses.Count && this.CloseWatcher
+            SetTimer this.CloseWatcher, 0
+        if closedAny
+            this.Refresh()
     }
 
     ActivateSelected(*) {
@@ -634,6 +668,11 @@ class AppWindowSwitcher {
             SetTimer this.RefreshTimer, 0
             this.RefreshTimer := 0
         }
+        if this.CloseWatcher {
+            SetTimer this.CloseWatcher, 0
+            this.CloseWatcher := 0
+        }
+        this.PendingCloses.Clear()
         this.UnregisterThumbnails()
         if IsObject(this.SelectionOutline)
             try this.SelectionOutline.Destroy()
