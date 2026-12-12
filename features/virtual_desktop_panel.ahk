@@ -1949,10 +1949,11 @@ class VirtualDesktopPanel {
                 liveCount := 1
                 try liveCount := Max(1, VD.getCount())
                 resolvedNum := this.ResolveLiveDesktopNum(desktop, liveCount)
-                if resolvedNum > 0
+                if resolvedNum > 0 {
                     try VD.setNameToDesktopNum(Trim(result.Value), resolvedNum)
-                else
+                } else {
                     resolvedNum := Min(desktop.Num, liveCount)
+                }
             }
         } finally {
             this.ModalOpen := false
