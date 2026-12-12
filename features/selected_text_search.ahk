@@ -1,4 +1,5 @@
 #Requires AutoHotkey v2.0
+#Include %A_ScriptDir%\lib\application_launch.ahk
 
 ; 将文本编码为可安全放入 URL 查询参数的 UTF-8 百分号格式。
 UrlEncode(text) {
@@ -48,9 +49,9 @@ OpenSelectedTextSearch(homeUrl, searchUrl, launchTarget := "") {
         : searchUrl UrlEncode(selectedText)
 
     if launchTarget = ""
-        Run targetUrl
+        RunApplication(targetUrl, "默认浏览器")
     else
-        Run Format('"{1}" "{2}"', launchTarget, targetUrl)
+        RunApplication(Format('"{1}" "{2}"', launchTarget, targetUrl), "搜索浏览器")
 }
 
 ; 避免在终端、远程桌面和密码管理器中触发复制选区。

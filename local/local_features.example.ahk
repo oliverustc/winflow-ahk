@@ -8,5 +8,5 @@ local_features.ahk 已被 Git 忽略，并在所有公开功能加载后可选 I
 */
 
 ; 示例：
-; >!x::Run "C:\path\to\private-tool.exe"
+; >!x::RunApplication("C:\path\to\private-tool.exe", "私人工具")
 

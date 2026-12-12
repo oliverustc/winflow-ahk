@@ -43,6 +43,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Fu
 - [ ] Windows Terminal 的 `Win + Enter` 遵守三态逻辑。
 - [ ] `Win + Shift + Enter` 始终创建新终端窗口。
 
+- [ ] 管理员脚本通过快捷键首次启动应用和新建终端时，子进程为普通权限。
+- [ ] 管理员脚本打开搜索浏览器、资源管理器目录的终端/VS Code、托盘文档时，不继承脚本管理员权限。
+- [ ] 带空格的 EXE/快捷方式路径、中文目录、带引号的参数和 URL 均正确传递。
+
 ### 3. 单应用窗口选择器
 
 - [ ] 多窗口应用没有窗口时直接启动。

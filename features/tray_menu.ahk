@@ -1,27 +1,28 @@
 #Requires AutoHotkey v2.0
 #Include %A_ScriptDir%\features\self_check.ahk
 #Include %A_ScriptDir%\lib\diagnostics.ahk
+#Include %A_ScriptDir%\lib\application_launch.ahk
 
 OpenAutoHotkeyConfig(*) {
     localConfig := A_ScriptDir "\config\user_config.local.ahk"
     configToOpen := FileExist(localConfig)
         ? localConfig
         : A_ScriptDir "\config\user_config.example.ahk"
-    Run '*edit "' configToOpen '"'
+    RunApplication('*edit "' configToOpen '"', "配置编辑器")
 }
 
 OpenAutoHotkeyReadme(*) {
-    Run A_ScriptDir "\README.md"
+    RunApplication(A_ScriptDir "\README.md", "README")
 }
 
 OpenAutoHotkeyUserGuide(*) {
-    Run A_ScriptDir "\docs\USER_GUIDE.md"
+    RunApplication(A_ScriptDir "\docs\USER_GUIDE.md", "使用指南")
 }
 
 OpenAutoHotkeyDiagnosticLog(*) {
     logPath := GetDiagnosticLogPath()
     if FileExist(logPath)
-        Run logPath
+        RunApplication(logPath, "诊断日志")
     else
         MsgBox(
             "诊断日志尚未创建。`n`n"
