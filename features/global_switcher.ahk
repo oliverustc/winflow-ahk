@@ -18,9 +18,99 @@ IsGlobalAppSwitcherOpen() {
     return IsObject(activeGlobalAppSwitcher)
         && !activeGlobalAppSwitcher.Closed
 }
+IsGlobalAppSwitcherFocused() {
+    global activeGlobalAppSwitcher
+    if !IsGlobalAppSwitcherOpen()
+        return false
+    if !activeGlobalAppSwitcher.Pinned
+        return true
+    return activeGlobalAppSwitcher.IsOwnedWindow(WinExist("A"))
+}
 IsGlobalAppSwitcherSearchOpen() {
     global activeGlobalAppSwitcher
     return IsGlobalAppSwitcherOpen() && activeGlobalAppSwitcher.SearchMode
+}
+
+ParseGlobalSwitcherReleaseKeys(triggerHotkey) {
+    hotkeyStr := Trim(triggerHotkey)
+    if hotkeyStr = ""
+        return ["LAlt", "RAlt"]
+
+    if InStr(hotkeyStr, "&") {
+        parts := StrSplit(hotkeyStr, "&", " `t")
+        if parts.Length >= 2 {
+            prefixKey := RegExReplace(parts[1], "^[~*$<>!^+ #]+")
+            if prefixKey != ""
+                return [prefixKey]
+        }
+    }
+
+    primaryKeys := []
+    shiftKeys := []
+    seen := Map()
+    idx := 1
+    len := StrLen(hotkeyStr)
+    while idx <= len {
+        ch := SubStr(hotkeyStr, idx, 1)
+        if ch = "~" || ch = "*" || ch = "$" {
+            idx += 1
+            continue
+        }
+        side := ""
+        if (ch = "<" || ch = ">") && idx < len {
+            nextCh := SubStr(hotkeyStr, idx + 1, 1)
+            if nextCh = "!" || nextCh = "^" || nextCh = "#" || nextCh = "+" {
+                side := ch
+                ch := nextCh
+                idx += 1
+            }
+        }
+        if ch = "!" {
+            for keyName in (side = "<" ? ["LAlt"] : side = ">" ? ["RAlt"] : ["LAlt", "RAlt"]) {
+                if !seen.Has(keyName) {
+                    seen[keyName] := true
+                    primaryKeys.Push(keyName)
+                }
+            }
+            idx += 1
+            continue
+        }
+        if ch = "^" {
+            for keyName in (side = "<" ? ["LCtrl"] : side = ">" ? ["RCtrl"] : ["LCtrl", "RCtrl"]) {
+                if !seen.Has(keyName) {
+                    seen[keyName] := true
+                    primaryKeys.Push(keyName)
+                }
+            }
+            idx += 1
+            continue
+        }
+        if ch = "#" {
+            for keyName in (side = "<" ? ["LWin"] : side = ">" ? ["RWin"] : ["LWin", "RWin"]) {
+                if !seen.Has(keyName) {
+                    seen[keyName] := true
+                    primaryKeys.Push(keyName)
+                }
+            }
+            idx += 1
+            continue
+        }
+        if ch = "+" {
+            for keyName in (side = "<" ? ["LShift"] : side = ">" ? ["RShift"] : ["LShift", "RShift"]) {
+                if !seen.Has(keyName) {
+                    seen[keyName] := true
+                    shiftKeys.Push(keyName)
+                }
+            }
+            idx += 1
+            continue
+        }
+        break
+    }
+
+    if primaryKeys.Length > 0
+        return primaryKeys
+    return shiftKeys
 }
 
 ActivateGlobalSwitcherWindow(window) {
@@ -28,7 +118,7 @@ ActivateGlobalSwitcherWindow(window) {
 }
 
 class GlobalAppSwitcher {
-    __New(apps, originHwnd, direction := 1) {
+    __New(apps, originHwnd, direction := 1, triggerHotkey := "") {
         this.AllApps := apps
         this.Apps := apps
         this.OriginHwnd := originHwnd
@@ -37,8 +127,9 @@ class GlobalAppSwitcher {
         this.Closed := false
         this.PreviewOpen := false
         this.FocusLayer := "previews"
-        this.Pinned := false
-        this.ReleaseArmed := true
+        this.ReleaseKeys := ParseGlobalSwitcherReleaseKeys(triggerHotkey)
+        this.Pinned := this.ReleaseKeys.Length = 0
+        this.ReleaseArmed := this.ReleaseKeys.Length > 0
         this.SearchMode := false
         this.SearchQuery := ""
         this.SearchGui := 0
@@ -77,7 +168,7 @@ class GlobalAppSwitcher {
         this.RightOverflowControl := 0
         this.OverflowIcons := []
         this.FocusWatcher := ObjBindMethod(this, "WatchFocus")
-        this.ReleaseWatcher := ObjBindMethod(this, "WatchAltRelease")
+        this.ReleaseWatcher := ObjBindMethod(this, "WatchReleaseKeys")
         this.FocusCheckReadyAt := 0
         this.Theme := GetWindowSwitcherTheme()
         ; 多显示器缩放比例不一致时固定使用主显示器，避免 GUI DPI 上下文、
@@ -322,7 +413,8 @@ class GlobalAppSwitcher {
 
         this.FocusCheckReadyAt := A_TickCount + 350
         SetTimer this.FocusWatcher, 100
-        SetTimer this.ReleaseWatcher, 25
+        if this.ReleaseKeys.Length > 0
+            SetTimer this.ReleaseWatcher, 25
     }
 
     CreateSelectionOutline() {
@@ -772,22 +864,27 @@ class GlobalAppSwitcher {
     }
 
     ResetOutlineAnimation(animation) {
+        if !IsObject(animation)
+            return
         animation.Active := false
         animation.Initialized := false
-        SetTimer animation.Timer, 0
+        if animation.HasProp("Timer") && animation.Timer
+            SetTimer animation.Timer, 0
     }
 
-    WatchAltRelease() {
+    WatchReleaseKeys() {
         if this.Closed {
-            SetTimer this.ReleaseWatcher, 0
+            if this.ReleaseWatcher
+                SetTimer this.ReleaseWatcher, 0
             return
         }
-        if this.Pinned
+        if this.Pinned || this.ReleaseKeys.Length = 0
             return
-        altDown := GetKeyState("LAlt", "P") || GetKeyState("RAlt", "P")
-        if altDown {
-            this.ReleaseArmed := true
-            return
+        for keyName in this.ReleaseKeys {
+            if GetKeyState(keyName, "P") {
+                this.ReleaseArmed := true
+                return
+            }
         }
         if this.ReleaseArmed
             this.Commit()
@@ -810,7 +907,7 @@ class GlobalAppSwitcher {
     IsOwnedWindow(hwnd) {
         if !hwnd
             return false
-        if hwnd = this.Window.Hwnd
+        if IsObject(this.Window) && hwnd = this.Window.Hwnd
             return true
         if IsObject(this.SearchGui) && hwnd = this.SearchGui.Hwnd
             return true
@@ -1188,10 +1285,24 @@ class GlobalAppSwitcher {
         this.Closed := true
         this.ResetOutlineAnimation(this.SelectionAnimation)
         this.ResetOutlineAnimation(this.PreviewAnimation)
-        SetTimer this.FocusWatcher, 0
-        SetTimer this.ReleaseWatcher, 0
-        SetTimer this.CloseWatcher, 0
-        SetTimer this.SearchDebounceTimer, 0
+        this.SelectionAnimation.Timer := 0
+        this.PreviewAnimation.Timer := 0
+        if this.FocusWatcher {
+            SetTimer this.FocusWatcher, 0
+            this.FocusWatcher := 0
+        }
+        if this.ReleaseWatcher {
+            SetTimer this.ReleaseWatcher, 0
+            this.ReleaseWatcher := 0
+        }
+        if this.CloseWatcher {
+            SetTimer this.CloseWatcher, 0
+            this.CloseWatcher := 0
+        }
+        if this.SearchDebounceTimer {
+            SetTimer this.SearchDebounceTimer, 0
+            this.SearchDebounceTimer := 0
+        }
         this.PendingCloses.Clear()
         this.ClosePreviews()
         if IsObject(this.SearchGui)
@@ -1203,10 +1314,19 @@ class GlobalAppSwitcher {
         this.SearchGui := 0
         this.SearchEdit := 0
         this.SearchCountText := 0
+        this.EmptySearchLabel := 0
         if IsObject(this.SelectionOutline)
             try this.SelectionOutline.Destroy()
         this.SelectionOutline := 0
-        try this.Window.Destroy()
+        if IsObject(this.Window)
+            try this.Window.Destroy()
+        this.Window := 0
+        this.LeftOverflowControl := 0
+        this.RightOverflowControl := 0
+        this.IconControls := []
+        this.BadgeControls := []
+        this.AllApps := []
+        this.Apps := []
         for hIcon in this.OverflowIcons
             try DllCall("user32\DestroyIcon", "Ptr", hIcon)
         this.OverflowIcons := []

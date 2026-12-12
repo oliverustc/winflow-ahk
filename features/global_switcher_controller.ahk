@@ -2,8 +2,9 @@
 #Include %A_ScriptDir%\config\user_config.ahk
 #Include %A_ScriptDir%\features\global_switcher.ahk
 
-ShowGlobalAppSwitcher(direction := 1) {
+ShowGlobalAppSwitcher(direction := 1, triggerHotkey := "") {
     global activeGlobalAppSwitcher, activeAppWindowSwitcher, activeVirtualDesktopPanel
+    global GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     if IsSet(activeAppWindowSwitcher)
         && IsObject(activeAppWindowSwitcher)
         && !activeAppWindowSwitcher.Closed
@@ -16,6 +17,13 @@ ShowGlobalAppSwitcher(direction := 1) {
         CloseHotkeyCheatsheetIfOpen()
 
     if IsGlobalAppSwitcherOpen() {
+        if !activeGlobalAppSwitcher.IsOwnedWindow(WinExist("A")) {
+            targetGui := activeGlobalAppSwitcher.SearchMode && IsObject(activeGlobalAppSwitcher.SearchGui)
+                ? activeGlobalAppSwitcher.SearchGui
+                : activeGlobalAppSwitcher.Window
+            if IsObject(targetGui)
+                try WinActivate "ahk_id " targetGui.Hwnd
+        }
         activeGlobalAppSwitcher.Move(direction)
         return
     }
@@ -27,7 +35,10 @@ ShowGlobalAppSwitcher(direction := 1) {
         return
     }
 
-    activeGlobalAppSwitcher := GlobalAppSwitcher(apps, originHwnd, direction)
+    resolvedHotkey := triggerHotkey != ""
+        ? triggerHotkey
+        : (direction >= 0 ? GLOBAL_SWITCHER_FORWARD_HOTKEY : GLOBAL_SWITCHER_BACKWARD_HOTKEY)
+    activeGlobalAppSwitcher := GlobalAppSwitcher(apps, originHwnd, direction, resolvedHotkey)
     activeGlobalAppSwitcher.Show()
 }
 
@@ -123,15 +134,15 @@ RegisterGlobalSwitcherHotkeys() {
     global GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     HotIf IsGlobalAppSwitcherEnabled
     if GLOBAL_SWITCHER_FORWARD_HOTKEY != ""
-        Hotkey GLOBAL_SWITCHER_FORWARD_HOTKEY, (*) => ShowGlobalAppSwitcher(1)
+        Hotkey GLOBAL_SWITCHER_FORWARD_HOTKEY, (*) => ShowGlobalAppSwitcher(1, GLOBAL_SWITCHER_FORWARD_HOTKEY)
     if GLOBAL_SWITCHER_BACKWARD_HOTKEY != ""
-        Hotkey GLOBAL_SWITCHER_BACKWARD_HOTKEY, (*) => ShowGlobalAppSwitcher(-1)
+        Hotkey GLOBAL_SWITCHER_BACKWARD_HOTKEY, (*) => ShowGlobalAppSwitcher(-1, GLOBAL_SWITCHER_BACKWARD_HOTKEY)
     HotIf
 }
 
 RegisterGlobalSwitcherHotkeys()
 
-#HotIf IsGlobalAppSwitcherOpen() && !IsGlobalAppSwitcherSearchOpen()
+#HotIf IsGlobalAppSwitcherFocused() && !IsGlobalAppSwitcherSearchOpen()
 !`::MoveGlobalSwitcherPreview(1)
 !+`::MoveGlobalSwitcherPreview(-1)
 Tab::ShowGlobalAppSwitcher(1)
@@ -175,7 +186,7 @@ Tab::ShowGlobalAppSwitcher(1)
 *Esc::CancelGlobalAppSwitcher()
 #HotIf
 
-#HotIf IsGlobalAppSwitcherSearchOpen()
+#HotIf IsGlobalAppSwitcherFocused() && IsGlobalAppSwitcherSearchOpen()
 Tab::MoveGlobalSwitcherSearchApp(1)
 +Tab::MoveGlobalSwitcherSearchApp(-1)
 !h::MoveGlobalSwitcherSearchApp(-1)
