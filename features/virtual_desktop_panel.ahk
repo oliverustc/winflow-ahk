@@ -480,6 +480,8 @@ class VirtualDesktopPanel {
 
         this.FocusWatcher := ObjBindMethod(this, "WatchFocus")
         this.RefreshTimer := 0
+        this.PendingCloses := Map()
+        this.CloseWatcher := ObjBindMethod(this, "WatchPendingCloses")
         this.FocusCheckReadyAt := 0
 
         this.Theme := GetWindowSwitcherTheme()
@@ -1848,10 +1850,11 @@ class VirtualDesktopPanel {
     }
 
     MoveOriginWindow(follow := false) {
-        if this.Closed || !this.OriginHwnd || !WinExist("ahk_id " this.OriginHwnd)
+        if this.Closed || !this.OriginHwnd || !DllCall("user32\IsWindow", "Ptr", this.OriginHwnd, "Int")
             return
         targetNum := this.GetSelectedDesktop().Num
         winTitle := "ahk_id " this.OriginHwnd
+        prevDetectHidden := DetectHiddenWindows(true)
         try {
             if follow {
                 this.Close()
@@ -1861,14 +1864,21 @@ class VirtualDesktopPanel {
             VD.MoveWindowToDesktopNum(winTitle, targetNum)
         } catch {
             return
+        } finally {
+            DetectHiddenWindows(prevDetectHidden)
         }
         this.RefreshSnapshot(targetNum)
     }
 
     TogglePinOriginWindow() {
-        if this.Closed || !this.OriginHwnd || !WinExist("ahk_id " this.OriginHwnd)
+        if this.Closed || !this.OriginHwnd || !DllCall("user32\IsWindow", "Ptr", this.OriginHwnd, "Int")
             return
-        try VD.TogglePinWindow("ahk_id " this.OriginHwnd)
+        prevDetectHidden := DetectHiddenWindows(true)
+        try {
+            VD.TogglePinWindow("ahk_id " this.OriginHwnd)
+        } finally {
+            DetectHiddenWindows(prevDetectHidden)
+        }
         this.RefreshSnapshot(this.SelectedDesktopIndex)
     }
 
@@ -1879,6 +1889,24 @@ class VirtualDesktopPanel {
         newCount := 1
         try newCount := VD.getCount()
         this.RefreshSnapshot(newCount)
+    }
+
+    ResolveLiveDesktopNum(targetDesktop, liveCount := 0) {
+        if liveCount <= 0 {
+            liveCount := 1
+            try liveCount := Max(1, VD.getCount())
+        }
+        liveIds := GetVirtualDesktopIds()
+        if targetDesktop.Id != "" && liveIds.Length = liveCount {
+            for idx, desktopId in liveIds {
+                if desktopId = targetDesktop.Id
+                    return idx
+            }
+            return 0
+        }
+        if liveCount != this.Desktops.Length
+            return 0
+        return targetDesktop.Num >= 1 && targetDesktop.Num <= liveCount ? targetDesktop.Num : 0
     }
 
     RemoveSelectedDesktop() {
@@ -1892,26 +1920,11 @@ class VirtualDesktopPanel {
             return
         }
 
-        ; 删除前按虚拟桌面稳定 GUID 重新核对位置，防止后台删除导致旧序号误删相邻桌面。
-        resolvedNum := 0
-        liveIds := GetVirtualDesktopIds()
-        if targetDesktop.Id != "" && liveIds.Length = liveCount {
-            for idx, desktopId in liveIds {
-                if desktopId = targetDesktop.Id {
-                    resolvedNum := idx
-                    break
-                }
-            }
-            if resolvedNum = 0 {
-                this.RefreshSnapshot(Min(targetDesktop.Num, liveCount))
-                return
-            }
-        } else {
-            if liveCount != this.Desktops.Length {
-                this.RefreshSnapshot(Min(targetDesktop.Num, liveCount))
-                return
-            }
-            resolvedNum := targetDesktop.Num
+        ; 删除前按虚拟桌面稳定 GUID 重新核对位置，防止后台删除或重排导致旧序号误删相邻桌面。
+        resolvedNum := this.ResolveLiveDesktopNum(targetDesktop, liveCount)
+        if resolvedNum = 0 {
+            this.RefreshSnapshot(Min(targetDesktop.Num, liveCount))
+            return
         }
 
         fallbackNum := resolvedNum > 1 ? resolvedNum - 1 : 2
@@ -1924,6 +1937,7 @@ class VirtualDesktopPanel {
             return
         desktop := this.GetSelectedDesktop()
         this.ModalOpen := true
+        resolvedNum := desktop.Num
         try {
             result := InputBox(
                 "输入桌面 " desktop.Num " 的新名称（留空恢复默认名称）：",
@@ -1932,7 +1946,13 @@ class VirtualDesktopPanel {
                 desktop.Name
             )
             if result.Result = "OK" {
-                try VD.setNameToDesktopNum(Trim(result.Value), desktop.Num)
+                liveCount := 1
+                try liveCount := Max(1, VD.getCount())
+                resolvedNum := this.ResolveLiveDesktopNum(desktop, liveCount)
+                if resolvedNum > 0
+                    try VD.setNameToDesktopNum(Trim(result.Value), resolvedNum)
+                else
+                    resolvedNum := Min(desktop.Num, liveCount)
             }
         } finally {
             this.ModalOpen := false
@@ -1940,8 +1960,58 @@ class VirtualDesktopPanel {
         }
         if !this.Closed {
             try WinActivate "ahk_id " this.Window.Hwnd
-            this.RefreshSnapshot(desktop.Num)
+            this.RefreshSnapshot(resolvedNum)
         }
+    }
+
+    TrackPendingClose(hwnd, mode, keepIndex) {
+        if this.Closed || !hwnd
+            return
+        this.PendingCloses[hwnd] := {
+            StartedAt: A_TickCount,
+            Mode: mode,
+            KeepIndex: keepIndex
+        }
+        this.WatchPendingCloses()
+        if this.PendingCloses.Count && this.CloseWatcher
+            SetTimer this.CloseWatcher, 50
+    }
+
+    WatchPendingCloses() {
+        if this.Closed {
+            if this.CloseWatcher
+                SetTimer this.CloseWatcher, 0
+            return
+        }
+        if !this.PendingCloses.Count {
+            if this.CloseWatcher
+                SetTimer this.CloseWatcher, 0
+            return
+        }
+        closedAny := false
+        lastMode := ""
+        lastKeepIndex := 1
+        done := []
+        for hwnd, info in this.PendingCloses {
+            if !DllCall("user32\IsWindow", "Ptr", hwnd, "Int") {
+                closedAny := true
+                lastMode := info.Mode
+                lastKeepIndex := info.KeepIndex
+                done.Push(hwnd)
+            } else if A_TickCount - info.StartedAt >= 3000 {
+                done.Push(hwnd)
+            }
+        }
+        for hwnd in done
+            this.PendingCloses.Delete(hwnd)
+        if !this.PendingCloses.Count && this.CloseWatcher
+            SetTimer this.CloseWatcher, 0
+        if !closedAny
+            return
+        if this.SearchMode || lastMode = "search"
+            this.RefreshSearchSnapshot(lastKeepIndex)
+        else
+            this.RefreshSnapshot(lastKeepIndex)
     }
 
     CloseSelectedPreviewWindow() {
@@ -1952,11 +2022,9 @@ class VirtualDesktopPanel {
             return
         idx := Min(Max(1, this.SelectedWindowIndex), app.Windows.Length)
         win := app.Windows[idx]
-        try DllCall("user32\PostMessageW", "Ptr", win.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int")
-        if this.RefreshTimer
-            SetTimer this.RefreshTimer, 0
-        this.RefreshTimer := ObjBindMethod(this, "RefreshSnapshot", this.SelectedDesktopIndex)
-        SetTimer this.RefreshTimer, -180
+        if !DllCall("user32\PostMessageW", "Ptr", win.Hwnd, "UInt", 0x10, "Ptr", 0, "Ptr", 0, "Int")
+            return
+        this.TrackPendingClose(win.Hwnd, "preview", this.SelectedDesktopIndex)
     }
 
     RefreshSnapshot(keepDesktopIndex := 0) {
@@ -2529,10 +2597,7 @@ class VirtualDesktopPanel {
             TrayTip message, "虚拟桌面切换面板", 2
             return
         }
-        if this.RefreshTimer
-            SetTimer this.RefreshTimer, 0
-        this.RefreshTimer := ObjBindMethod(this, "RefreshSearchSnapshot", keepIndex)
-        SetTimer this.RefreshTimer, -180
+        this.TrackPendingClose(item.Window.Hwnd, "search", keepIndex)
     }
 
     RefreshSearchSnapshot(keepIndex := 1) {
@@ -2613,6 +2678,11 @@ class VirtualDesktopPanel {
             SetTimer this.RefreshTimer, 0
             this.RefreshTimer := 0
         }
+        if this.CloseWatcher {
+            SetTimer this.CloseWatcher, 0
+            this.CloseWatcher := 0
+        }
+        this.PendingCloses.Clear()
         if this.SearchDebounceTimer {
             SetTimer this.SearchDebounceTimer, 0
             this.SearchDebounceTimer := 0

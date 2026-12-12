@@ -17,15 +17,19 @@ IsValidVirtualDesktopNum(desktopNum) {
 GoToVirtualDesktopWithOsd(desktopNum) {
     if !IsValidVirtualDesktopNum(desktopNum)
         return
-    try VD.goToDesktopNum(desktopNum)
-    ShowVirtualDesktopSwitchOsd(desktopNum)
+    try {
+        VD.goToDesktopNum(desktopNum)
+        ShowVirtualDesktopSwitchOsd(desktopNum)
+    }
 }
 
 MoveActiveWindowToDesktopWithFollow(desktopNum) {
     if !IsValidVirtualDesktopNum(desktopNum)
         return
-    try VD.MoveWindowToDesktopNum("A", desktopNum).follow()
-    ShowVirtualDesktopSwitchOsd(desktopNum)
+    try {
+        VD.MoveWindowToDesktopNum("A", desktopNum).follow()
+        ShowVirtualDesktopSwitchOsd(desktopNum)
+    }
 }
 
 MoveActiveWindowToDesktop(desktopNum) {
@@ -35,13 +39,17 @@ MoveActiveWindowToDesktop(desktopNum) {
 }
 
 GoToRelativeVirtualDesktopWithOsd(delta) {
-    try VD.goToRelativeDesktopNum(delta)
-    ShowVirtualDesktopSwitchOsd()
+    try {
+        VD.goToRelativeDesktopNum(delta)
+        ShowVirtualDesktopSwitchOsd()
+    }
 }
 
 MoveActiveWindowToRelativeDesktopWithFollow(delta) {
-    try VD.MoveWindowToRelativeDesktopNum("A", delta).follow()
-    ShowVirtualDesktopSwitchOsd()
+    try {
+        VD.MoveWindowToRelativeDesktopNum("A", delta).follow()
+        ShowVirtualDesktopSwitchOsd()
+    }
 }
 
 RegisterVirtualDesktopHotkeys() {
