@@ -35,6 +35,7 @@ OpenAutoHotkeyDiagnosticLog(*) {
 
 ConfigureAutoHotkeyTrayMenu() {
     A_TrayMenu.Add()
+    A_TrayMenu.Add("快捷键速查", ToggleHotkeyCheatsheet)
     A_TrayMenu.Add("运行环境自检", ShowRuntimeSelfCheck)
     A_TrayMenu.Add("打开用户配置", OpenAutoHotkeyConfig)
     A_TrayMenu.Add("打开 README", OpenAutoHotkeyReadme)

@@ -15,6 +15,7 @@ SetControlDelay -1
 #Include %A_ScriptDir%\features\virtual_desktop_hotkeys.ahk
 #Include %A_ScriptDir%\features\virtual_desktop_controller.ahk
 #Include %A_ScriptDir%\features\global_switcher_controller.ahk
+#Include %A_ScriptDir%\features\hotkey_cheatsheet.ahk
 #Include *i %A_ScriptDir%\local\local_features.ahk
 #Include %A_ScriptDir%\features\runtime_cleanup.ahk
 #Include %A_ScriptDir%\features\tray_menu.ahk
