@@ -205,8 +205,8 @@ class HotkeyCheatsheet {
         this.Window.BackColor := GetWindowSwitcherBackColor(this.Theme)
         this.Window.MarginX := 0
         this.Window.MarginY := 0
-        this.Window.OnEvent("Close", ObjBindMethod(this, "Close"))
-        this.Window.OnEvent("Escape", ObjBindMethod(this, "Close"))
+        this.Window.OnEvent("Close", ObjBindMethod(this, "Close", true))
+        this.Window.OnEvent("Escape", ObjBindMethod(this, "Close", true))
 
         this.Window.SetFont("s18 Bold c" this.Theme.Header, "Segoe UI Variable Display")
         this.Window.AddText("x" this.MarginX " y" headerY " w460 h34 0x200 BackgroundTrans", "快捷键速查")
@@ -225,7 +225,7 @@ class HotkeyCheatsheet {
             "Esc 关闭"
         )
         SetRoundedControl(closeBtn.Hwnd, 8)
-        closeBtn.OnEvent("Click", ObjBindMethod(this, "Close"))
+        closeBtn.OnEvent("Click", ObjBindMethod(this, "Close", true))
 
         for colIdx, colSections in columns {
             colX := this.MarginX + (colIdx - 1) * (this.ColumnWidth + this.ColumnGap)
@@ -304,26 +304,32 @@ class HotkeyCheatsheet {
 
     CloseWhenFocusLost() {
         if this.Closed {
-            SetTimer this.FocusWatcher, 0
+            if this.FocusWatcher
+                SetTimer this.FocusWatcher, 0
             return
         }
         if A_TickCount < this.FocusCheckReadyAt
             return
-        if WinExist("A") != this.Window.Hwnd
-            this.Close()
+        if IsObject(this.Window) && WinExist("A") != this.Window.Hwnd
+            this.Close(false)
     }
 
-    Close(*) {
+    Close(restoreFocus := true, *) {
         global activeHotkeyCheatsheet
         if this.Closed
             return
         this.Closed := true
-        SetTimer this.FocusWatcher, 0
+        if this.FocusWatcher {
+            SetTimer this.FocusWatcher, 0
+            this.FocusWatcher := 0
+        }
         origin := this.OriginHwnd
         if IsObject(activeHotkeyCheatsheet) && activeHotkeyCheatsheet = this
             activeHotkeyCheatsheet := 0
-        try this.Window.Destroy()
-        if origin && WinExist("ahk_id " origin)
+        if IsObject(this.Window)
+            try this.Window.Destroy()
+        this.Window := 0
+        if restoreFocus && origin && WinExist("ahk_id " origin)
             try WinActivate "ahk_id " origin
     }
 }
@@ -333,10 +339,10 @@ IsHotkeyCheatsheetOpen() {
     return IsObject(activeHotkeyCheatsheet) && !activeHotkeyCheatsheet.Closed
 }
 
-CloseHotkeyCheatsheetIfOpen() {
+CloseHotkeyCheatsheetIfOpen(restoreFocus := true) {
     global activeHotkeyCheatsheet
     if IsHotkeyCheatsheetOpen()
-        activeHotkeyCheatsheet.Close()
+        activeHotkeyCheatsheet.Close(restoreFocus)
 }
 
 ToggleHotkeyCheatsheet(*) {

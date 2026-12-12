@@ -645,7 +645,7 @@ ShowAppWindowSwitcher(appConfig) {
         && !activeVirtualDesktopPanel.Closed
         activeVirtualDesktopPanel.Close()
     if IsSet(CloseHotkeyCheatsheetIfOpen)
-        CloseHotkeyCheatsheetIfOpen()
+        CloseHotkeyCheatsheetIfOpen(false)
 
     if IsObject(activeAppWindowSwitcher) && !activeAppWindowSwitcher.Closed {
         if activeAppWindowSwitcher.AppConfig.ExecutablePath = appConfig.ExecutablePath {

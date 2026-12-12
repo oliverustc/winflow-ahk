@@ -53,7 +53,7 @@ ToggleVirtualDesktopPanel(forcedMode := "") {
         && !activeAppWindowSwitcher.Closed
         activeAppWindowSwitcher.Close()
     if IsSet(CloseHotkeyCheatsheetIfOpen)
-        CloseHotkeyCheatsheetIfOpen()
+        CloseHotkeyCheatsheetIfOpen(false)
     CloseVirtualDesktopOsdIfOpen()
 
     originHwnd := WinExist("A")

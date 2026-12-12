@@ -14,7 +14,7 @@ ShowGlobalAppSwitcher(direction := 1, triggerHotkey := "") {
         && !activeVirtualDesktopPanel.Closed
         activeVirtualDesktopPanel.Close()
     if IsSet(CloseHotkeyCheatsheetIfOpen)
-        CloseHotkeyCheatsheetIfOpen()
+        CloseHotkeyCheatsheetIfOpen(false)
 
     if IsGlobalAppSwitcherOpen() {
         if !activeGlobalAppSwitcher.IsOwnedWindow(WinExist("A")) {
