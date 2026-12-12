@@ -25,6 +25,30 @@ IsBasicSwitcherWindowEligible(hwnd) {
     return true
 }
 
+IsSwitcherWindowCloakedEligible(hwnd, currentDesktop := 0) {
+    ; Windows 10/11 会为部分后台应用保留一个被 DWM 隐藏的窗口，
+    ; 但位于其他虚拟桌面的正常窗口也会被标记为 DWM_CLOAKED_SHELL (0x2)。
+    cloaked := 0
+    if DllCall(
+        "dwmapi\DwmGetWindowAttribute",
+        "Ptr", hwnd,
+        "Int", 14, ; DWMWA_CLOAKED
+        "UInt*", &cloaked,
+        "Int", 4,
+        "Int"
+    ) = 0 && cloaked {
+        if cloaked != 2
+            return false
+        if currentDesktop <= 0
+            try currentDesktop := VD.getCurrentDesktopNum()
+        desktopNum := 0
+        try desktopNum := VD.getDesktopNumOfWindow("ahk_id " hwnd)
+        if desktopNum <= 0 || (currentDesktop > 0 && desktopNum = currentDesktop)
+            return false
+    }
+    return true
+}
+
 CreateSwitcherWindowRecord(hwnd, preloaded := 0) {
     winTitle := "ahk_id " hwnd
     if IsObject(preloaded) {

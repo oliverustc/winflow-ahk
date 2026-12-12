@@ -30,11 +30,20 @@ IsWindowFromExecutable(hwnd, executablePath) {
 FindWindowByExecutable(executablePath) {
     if executablePath = ""
         return 0
-    for hwnd in WinGetList() {
-        if !IsBasicSwitcherWindowEligible(hwnd)
-            continue
-        if IsWindowFromExecutable(hwnd, executablePath)
-            return hwnd
+    currentDesktop := 0
+    try currentDesktop := VD.getCurrentDesktopNum()
+    prevDetectHidden := DetectHiddenWindows(true)
+    try {
+        for hwnd in WinGetList() {
+            if !IsBasicSwitcherWindowEligible(hwnd)
+                continue
+            if !IsSwitcherWindowCloakedEligible(hwnd, currentDesktop)
+                continue
+            if IsWindowFromExecutable(hwnd, executablePath)
+                return hwnd
+        }
+    } finally {
+        DetectHiddenWindows(prevDetectHidden)
     }
     return 0
 }
@@ -50,9 +59,13 @@ ToggleApp(launchTarget, applicationName := "应用", configKey := "") {
     }
 
     if hwnd := FindWindowByExecutable(executablePath) {
-        if WinGetMinMax("ahk_id " hwnd) = -1
-            WinRestore "ahk_id " hwnd
-        WinActivate "ahk_id " hwnd
+        prevDetectHidden := DetectHiddenWindows(true)
+        try {
+            window := CreateSwitcherWindowRecord(hwnd)
+        } finally {
+            DetectHiddenWindows(prevDetectHidden)
+        }
+        ActivateWindowRecord(window)
         return
     }
 
@@ -74,13 +87,22 @@ GetAppWindows(appConfig) {
     if appConfig.ExecutablePath = ""
         return appWindows
 
-    for hwnd in WinGetList() {
-        if !IsBasicSwitcherWindowEligible(hwnd)
-            continue
-        if !IsWindowFromExecutable(hwnd, appConfig.ExecutablePath)
-            continue
+    currentDesktop := 0
+    try currentDesktop := VD.getCurrentDesktopNum()
+    prevDetectHidden := DetectHiddenWindows(true)
+    try {
+        for hwnd in WinGetList() {
+            if !IsBasicSwitcherWindowEligible(hwnd)
+                continue
+            if !IsSwitcherWindowCloakedEligible(hwnd, currentDesktop)
+                continue
+            if !IsWindowFromExecutable(hwnd, appConfig.ExecutablePath)
+                continue
 
-        try appWindows.Push(CreateSwitcherWindowRecord(hwnd))
+            try appWindows.Push(CreateSwitcherWindowRecord(hwnd))
+        }
+    } finally {
+        DetectHiddenWindows(prevDetectHidden)
     }
 
     return appWindows
@@ -555,7 +577,7 @@ class AppWindowSwitcher {
             return
 
         appWindow := this.AppWindows[this.SelectedIndex]
-        if !WinExist("ahk_id " appWindow.Hwnd) {
+        if !DllCall("user32\IsWindow", "Ptr", appWindow.Hwnd, "Int") {
             this.Refresh()
             return
         }
@@ -589,7 +611,10 @@ class AppWindowSwitcher {
             return
 
         this.Closed := true
-        SetTimer this.FocusWatcher, 0
+        if this.FocusWatcher {
+            SetTimer this.FocusWatcher, 0
+            this.FocusWatcher := 0
+        }
         if this.RefreshTimer {
             SetTimer this.RefreshTimer, 0
             this.RefreshTimer := 0
