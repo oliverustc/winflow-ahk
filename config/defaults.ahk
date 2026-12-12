@@ -45,16 +45,35 @@ global USER_HOTKEYS := Map(
     "vscode", ">!v",
     "vscodium", ">!+v",
     "debian", ">!d",
-    "show_window_class", ">!t",
+    "show_window_class", "^!+c",
     "toggle_terminal", "#Enter",
     "new_terminal", "#+Enter",
-    "search_google", "<!g",
-    "search_github", "<!<+g",
-    "search_scholar", "<!s",
-    "search_dblp", "<!d",
+    ; 选中文本快捷搜索暂不需要，已默认停用；需要时同步取消 features/app_hotkeys.ahk 中的注释。
+    ; "search_google", "<!g",
+    ; "search_github", "<!<+g",
+    ; "search_scholar", "<!s",
+    ; "search_dblp", "<!d",
     "explorer_terminal", "^!t",
     "explorer_vscode", "^!v",
-    "close_window", "#q"
+    "close_window", "#q",
+    "hotkey_cheatsheet", "#/",
+    "vd_go_1", "CapsLock & 1",
+    "vd_go_2", "CapsLock & 2",
+    "vd_go_3", "CapsLock & 3",
+    "vd_go_4", "CapsLock & 4",
+    "vd_move_follow_1", "CapsLock & q",
+    "vd_move_follow_2", "CapsLock & w",
+    "vd_move_follow_3", "CapsLock & e",
+    "vd_move_follow_4", "CapsLock & r",
+    "vd_move_1", "CapsLock & a",
+    "vd_move_2", "CapsLock & s",
+    "vd_move_3", "CapsLock & d",
+    "vd_move_4", "CapsLock & f",
+    "vd_go_prev", "CapsLock & Left",
+    "vd_go_next", "CapsLock & Right",
+    "vd_move_follow_prev", "#!Left",
+    "vd_move_follow_next", "#!Right",
+    "vd_toggle_pin_window", "CapsLock & p"
 )
 
 global GLOBAL_APP_SWITCHER_ENABLED := true
@@ -67,8 +86,6 @@ global DIAGNOSTIC_LOGGING_ENABLED := false
 global DIAGNOSTIC_LOG_MAX_BYTES := 1048576
 
 global VIRTUAL_DESKTOP_MIN_COUNT := 4
-global VIRTUAL_DESKTOP_RECOVERY_DELETE_DESKTOP := 3
-global VIRTUAL_DESKTOP_RECOVERY_FALLBACK_DESKTOP := 1
 
 global VIRTUAL_DESKTOP_PANEL_ENABLED := true
 global VIRTUAL_DESKTOP_PANEL_HOTKEY := "!``"

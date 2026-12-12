@@ -1,9 +1,11 @@
 #Requires AutoHotkey v2.0
 #Include %A_ScriptDir%\config\apps.ahk
+#Include %A_ScriptDir%\lib\hotkey_registry.ahk
 #Include %A_ScriptDir%\features\app_switcher.ahk
 #Include %A_ScriptDir%\features\app_toggle.ahk
 #Include %A_ScriptDir%\features\explorer.ahk
-#Include %A_ScriptDir%\features\selected_text_search.ahk
+; 选中文本快捷搜索暂不需要，已默认停用；需要时同步取消下方注册与 config/defaults.ahk 中的注释。
+; #Include %A_ScriptDir%\features\selected_text_search.ahk
 
 multiWindowApps := Map(
     "zen", CreateMultiWindowApp("Zen Browser", zen, "-new-window about:blank", "zen"),
@@ -14,13 +16,6 @@ multiWindowApps := Map(
     "vscode", CreateMultiWindowApp("Visual Studio Code", vscode, "--new-window", "vscode"),
     "vscodium", CreateMultiWindowApp("VSCodium", vscodium, "--new-window", "vscodium")
 )
-
-RegisterConfiguredHotkey(name, callback) {
-    global USER_HOTKEYS
-    hotkeyName := USER_HOTKEYS[name]
-    if hotkeyName != ""
-        Hotkey hotkeyName, callback
-}
 
 ShowActiveWindowClass() {
     try {
@@ -33,7 +28,7 @@ ShowActiveWindowClass() {
 RegisterApplicationHotkeys() {
     global multiWindowApps
     global obsidian, word, ppt, thunderbird, tortoisesvn, zotero, debian, wt
-    global firefox
+    ; global firefox
 
     RegisterConfiguredHotkey("zen", (*) => ShowAppWindowSwitcher(multiWindowApps["zen"]))
     RegisterConfiguredHotkey("firefox", (*) => ShowAppWindowSwitcher(multiWindowApps["firefox"]))
@@ -65,6 +60,8 @@ RegisterApplicationHotkeys() {
     )
     RegisterConfiguredHotkey("close_window", (*) => Send("!{F4}"))
 
+    ; 选中文本快捷搜索暂不需要，已默认停用。
+    /*
     HotIf IsSelectedTextSearchAllowed
     RegisterConfiguredHotkey(
         "search_google",
@@ -96,6 +93,7 @@ RegisterApplicationHotkeys() {
         )
     )
     HotIf
+    */
 
     HotIf IsExplorerOrDesktopActive
     RegisterConfiguredHotkey("explorer_terminal", (*) => OpenTerminalHere())
@@ -107,36 +105,39 @@ RegisterApplicationHotkeys()
 
 ; 应用窗口选择器的临时键盘层。
 #HotIf IsAppWindowSwitcherOpen()
-Up::MoveAppWindowSwitcher(-1)
-Left::MoveAppWindowSwitcher(-1)
-k::MoveAppWindowSwitcher(-1)
-h::MoveAppWindowSwitcher(-1)
-+Tab::MoveAppWindowSwitcher(-1)
-Down::MoveAppWindowSwitcher(1)
-Right::MoveAppWindowSwitcher(1)
-j::MoveAppWindowSwitcher(1)
-l::MoveAppWindowSwitcher(1)
+*Left::MoveAppWindowSwitcher(-1)
+*Right::MoveAppWindowSwitcher(1)
+*h::MoveAppWindowSwitcher(-1)
+*l::MoveAppWindowSwitcher(1)
+*Up::MoveAppWindowSwitcherVertical(-1)
+*Down::MoveAppWindowSwitcherVertical(1)
+*k::MoveAppWindowSwitcherVertical(-1)
+*j::MoveAppWindowSwitcherVertical(1)
+*Home::MoveAppWindowSwitcherBoundary(false)
+*End::MoveAppWindowSwitcherBoundary(true)
 Tab::MoveAppWindowSwitcher(1)
-Enter::ActivateAppWindowSwitcher()
-NumpadEnter::ActivateAppWindowSwitcher()
-n::CreateNewFromAppWindowSwitcher()
-Esc::CloseAppWindowSwitcher()
-1::SelectAppWindowSwitcherNumber(1)
-2::SelectAppWindowSwitcherNumber(2)
-3::SelectAppWindowSwitcherNumber(3)
-4::SelectAppWindowSwitcherNumber(4)
-5::SelectAppWindowSwitcherNumber(5)
-6::SelectAppWindowSwitcherNumber(6)
-7::SelectAppWindowSwitcherNumber(7)
-8::SelectAppWindowSwitcherNumber(8)
-9::SelectAppWindowSwitcherNumber(9)
-Numpad1::SelectAppWindowSwitcherNumber(1)
-Numpad2::SelectAppWindowSwitcherNumber(2)
-Numpad3::SelectAppWindowSwitcherNumber(3)
-Numpad4::SelectAppWindowSwitcherNumber(4)
-Numpad5::SelectAppWindowSwitcherNumber(5)
-Numpad6::SelectAppWindowSwitcherNumber(6)
-Numpad7::SelectAppWindowSwitcherNumber(7)
-Numpad8::SelectAppWindowSwitcherNumber(8)
-Numpad9::SelectAppWindowSwitcherNumber(9)
++Tab::MoveAppWindowSwitcher(-1)
+*Enter::ActivateAppWindowSwitcher()
+*NumpadEnter::ActivateAppWindowSwitcher()
+*q::CloseAppWindowSwitcherWindow()
+*n::CreateNewFromAppWindowSwitcher()
+*Esc::CloseAppWindowSwitcher()
+*1::SelectAppWindowSwitcherNumber(1)
+*2::SelectAppWindowSwitcherNumber(2)
+*3::SelectAppWindowSwitcherNumber(3)
+*4::SelectAppWindowSwitcherNumber(4)
+*5::SelectAppWindowSwitcherNumber(5)
+*6::SelectAppWindowSwitcherNumber(6)
+*7::SelectAppWindowSwitcherNumber(7)
+*8::SelectAppWindowSwitcherNumber(8)
+*9::SelectAppWindowSwitcherNumber(9)
+*Numpad1::SelectAppWindowSwitcherNumber(1)
+*Numpad2::SelectAppWindowSwitcherNumber(2)
+*Numpad3::SelectAppWindowSwitcherNumber(3)
+*Numpad4::SelectAppWindowSwitcherNumber(4)
+*Numpad5::SelectAppWindowSwitcherNumber(5)
+*Numpad6::SelectAppWindowSwitcherNumber(6)
+*Numpad7::SelectAppWindowSwitcherNumber(7)
+*Numpad8::SelectAppWindowSwitcherNumber(8)
+*Numpad9::SelectAppWindowSwitcherNumber(9)
 #HotIf
