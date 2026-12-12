@@ -188,7 +188,7 @@ SelectAllVirtualDesktopSearch() {
 }
 
 IsVirtualDesktopPanelReadyForDirectTyping(*) {
-    return IsVirtualDesktopPanelOpen()
+    return IsVirtualDesktopPanelFocused()
         && !IsVirtualDesktopPanelModalOpen()
         && !IsVirtualDesktopPanelSearchOpen()
 }
@@ -225,7 +225,7 @@ RegisterVirtualDesktopPanelHotkeys() {
 
 RegisterVirtualDesktopPanelHotkeys()
 
-#HotIf IsVirtualDesktopPanelOpen() && !IsVirtualDesktopPanelModalOpen() && !IsVirtualDesktopPanelSearchOpen()
+#HotIf IsVirtualDesktopPanelFocused() && !IsVirtualDesktopPanelModalOpen() && !IsVirtualDesktopPanelSearchOpen()
 *Left::MoveVirtualDesktopPanelHorizontal(-1)
 *Right::MoveVirtualDesktopPanelHorizontal(1)
 !h::MoveVirtualDesktopPanelHorizontal(-1)
@@ -277,7 +277,7 @@ F2::RenameDesktopFromVirtualDesktopPanel()
 *Esc::CancelVirtualDesktopPanel()
 #HotIf
 
-#HotIf IsVirtualDesktopPanelSearchOpen()
+#HotIf IsVirtualDesktopPanelFocused() && IsVirtualDesktopPanelSearchOpen()
 *Down::MoveVirtualDesktopSearchSelection(1)
 *Up::MoveVirtualDesktopSearchSelection(-1)
 !j::MoveVirtualDesktopSearchSelection(1)

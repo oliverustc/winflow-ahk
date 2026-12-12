@@ -22,6 +22,12 @@ IsVirtualDesktopPanelOpen() {
         && !activeVirtualDesktopPanel.Closed
 }
 
+IsVirtualDesktopPanelFocused() {
+    global activeVirtualDesktopPanel
+    return IsVirtualDesktopPanelOpen()
+        && activeVirtualDesktopPanel.IsOwnedWindow(WinExist("A"))
+}
+
 IsVirtualDesktopPanelModalOpen() {
     global activeVirtualDesktopPanel
     return IsVirtualDesktopPanelOpen() && activeVirtualDesktopPanel.ModalOpen
@@ -2458,7 +2464,18 @@ class VirtualDesktopPanel {
         }
     }
 
+    FlushPendingSearchFilter() {
+        if this.Closed || !this.SearchMode || !IsObject(this.SearchEdit)
+            return
+        if Trim(this.SearchEdit.Value) != this.SearchQuery {
+            if this.SearchDebounceTimer
+                SetTimer this.SearchDebounceTimer, 0
+            this.ApplySearchFilter()
+        }
+    }
+
     MoveSearchSelection(delta) {
+        this.FlushPendingSearchFilter()
         if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
             return
         next := this.SearchSelectedIndex + delta
@@ -2490,6 +2507,7 @@ class VirtualDesktopPanel {
     }
 
     CommitSearchSelection() {
+        this.FlushPendingSearchFilter()
         if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
             return
         item := this.SearchItems[this.SearchSelectedIndex]
@@ -2498,6 +2516,7 @@ class VirtualDesktopPanel {
     }
 
     CloseSelectedSearchWindow() {
+        this.FlushPendingSearchFilter()
         if this.Closed || !this.SearchMode || this.SearchItems.Length = 0
             return
         keepIndex := this.SearchSelectedIndex
