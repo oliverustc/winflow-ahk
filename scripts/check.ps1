@@ -361,10 +361,19 @@ try {
     }
 
     if ($hotkeys.Count -gt 0) {
+        function ConvertFrom-AhkStringLiteral {
+            param([string]$Value)
+            if ($null -eq $Value) {
+                return ''
+            }
+            return $Value.Replace('``', '`').Replace('`"', '"').Replace('`t', "`t")
+        }
+
         $allGlobalHotkeys = [System.Collections.Generic.List[object]]::new()
         foreach ($entry in $hotkeys.GetEnumerator()) {
-            if ($entry.Value -ne '') {
-                $allGlobalHotkeys.Add([pscustomobject]@{ Name = $entry.Key; Hotkey = $entry.Value })
+            $decodedHotkey = ConvertFrom-AhkStringLiteral $entry.Value
+            if ($decodedHotkey -ne '') {
+                $allGlobalHotkeys.Add([pscustomobject]@{ Name = $entry.Key; Hotkey = $decodedHotkey })
             }
         }
         foreach ($scalarHotkey in @(
@@ -374,7 +383,7 @@ try {
         )) {
             $enabled = $scalarAssignments[$scalarHotkey.EnabledKey] -eq 'true'
             if ($enabled -and $scalarAssignments.ContainsKey($scalarHotkey.Name)) {
-                $val = $scalarAssignments[$scalarHotkey.Name].Trim('"').Replace('``', '`')
+                $val = ConvertFrom-AhkStringLiteral ($scalarAssignments[$scalarHotkey.Name].Trim('"'))
                 if ($val -ne '') {
                     $allGlobalHotkeys.Add([pscustomobject]@{ Name = $scalarHotkey.Name; Hotkey = $val })
                 }
