@@ -60,6 +60,12 @@ MoveGlobalSwitcherVertical(direction) {
         activeGlobalAppSwitcher.MoveVertical(direction)
 }
 
+MoveGlobalSwitcherPage(direction) {
+    global activeGlobalAppSwitcher
+    if IsGlobalAppSwitcherOpen()
+        activeGlobalAppSwitcher.MovePage(direction)
+}
+
 MoveGlobalSwitcherBoundary(toEnd := false) {
     global activeGlobalAppSwitcher
     if IsGlobalAppSwitcherOpen()
@@ -157,6 +163,10 @@ Tab::ShowGlobalAppSwitcher(1)
 *j::MoveGlobalSwitcherVertical(1)
 *Home::MoveGlobalSwitcherBoundary(false)
 *End::MoveGlobalSwitcherBoundary(true)
+*[::MoveGlobalSwitcherPage(-1)
+*]::MoveGlobalSwitcherPage(1)
+*PgUp::MoveGlobalSwitcherPage(-1)
+*PgDn::MoveGlobalSwitcherPage(1)
 *1::SelectGlobalSwitcherNumber(1)
 *2::SelectGlobalSwitcherNumber(2)
 *3::SelectGlobalSwitcherNumber(3)

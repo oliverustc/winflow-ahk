@@ -151,10 +151,19 @@ class GlobalAppSwitcher {
         )
         this.IconSize := 50
         this.ItemWidth := 76
-        this.ItemHeight := 70
-        this.Padding := 12
+        this.ItemHeight := 94
+        this.Padding := 10
+        this.TopIndexY := 8
+        this.TopIndexHeight := 16
+        this.IconOutlineSize := 64
+        this.IconOutlineY := 26
+        this.IconTopY := this.IconOutlineY + Floor((this.IconOutlineSize - this.IconSize) / 2)
+        this.BottomBadgeY := this.IconOutlineY + this.IconOutlineSize + 2
+        this.BottomBadgeHeight := 15
+        this.HighlightedIndexSlot := 0
         this.IconControls := []
         this.BadgeControls := []
+        this.IndexControls := []
         this.Thumbnails := []
         this.PreviewCards := []
         this.PreviewSlots := []
@@ -261,7 +270,7 @@ class GlobalAppSwitcher {
             index := A_Index
             app := this.Apps[this.VisibleStart + index - 1]
             x := this.Padding + this.IconAreaOffset + (index - 1) * this.ItemWidth
-            y := this.Padding + 10
+            y := this.IconTopY
             if index > this.IconControls.Length {
                 ; 图片和文字备用图标分别保留，避免控件类型改变时重建 GUI。
                 picture := this.Window.AddPicture("x0 y0 w50 h50 Hidden")
@@ -269,11 +278,18 @@ class GlobalAppSwitcher {
                 fallback.SetFont("s20 Bold c" this.Theme.Header, "Segoe UI Variable Text")
                 SetRoundedControl(fallback.Hwnd, 10)
                 this.IconControls.Push({Picture: picture, Fallback: fallback, Key: ""})
-                badge := this.Window.AddText("x0 y0 w22 h22 Hidden Center 0x200 Background" this.Theme.Footer)
-                badge.SetFont("s8 Bold c" this.Theme.Header, "Segoe UI Variable Text")
-                SetRoundedControl(badge.Hwnd, 11)
+                mutedColor := this.Theme.IsDark ? "8E95A0" : "787F8A"
+                badge := this.Window.AddText(
+                    "x0 y0 w" this.ItemWidth " h" this.BottomBadgeHeight " Hidden Center 0x200 BackgroundTrans"
+                )
+                badge.SetFont("s8 Norm c" mutedColor, "Segoe UI Variable Text")
                 this.BadgeControls.Push(badge)
-                for control in [picture, fallback, badge] {
+                indexBadge := this.Window.AddText(
+                    "x0 y0 w" this.ItemWidth " h" this.TopIndexHeight " Hidden Center 0x200 BackgroundTrans"
+                )
+                indexBadge.SetFont("s8.5 Norm c" mutedColor, "Segoe UI Variable Text")
+                this.IndexControls.Push(indexBadge)
+                for control in [picture, fallback, badge, indexBadge] {
                     control.OnEvent("Click", ObjBindMethod(this, "OnIconClick", index))
                     control.OnEvent("DoubleClick", ObjBindMethod(this, "OnIconDoubleClick", index))
                 }
@@ -302,9 +318,13 @@ class GlobalAppSwitcher {
             slot.Picture.Visible := slot.HasIcon
             slot.Fallback.Visible := !slot.HasIcon
             badge := this.BadgeControls[index]
-            badge.Move(x + 48, y + 32)
-            badge.Text := app.Windows.Length
+            badge.Move(x, this.BottomBadgeY, this.ItemWidth, this.BottomBadgeHeight)
+            badge.Text := "×" app.Windows.Length
             badge.Visible := app.Windows.Length > 1
+            indexBadge := this.IndexControls[index]
+            indexBadge.Move(x, this.TopIndexY, this.ItemWidth, this.TopIndexHeight)
+            indexBadge.Text := index
+            indexBadge.Visible := index <= 9
         }
         for index, slot in this.IconControls {
             if index <= this.VisibleCount
@@ -312,24 +332,25 @@ class GlobalAppSwitcher {
             slot.Picture.Visible := false
             slot.Fallback.Visible := false
             this.BadgeControls[index].Visible := false
+            this.IndexControls[index].Visible := false
         }
     }
 
     BuildOverflowIndicators() {
         pillWidth := 26
         pillHeight := 44
-        pillY := this.Padding + 1 + Floor((68 - pillHeight) / 2)
+        pillY := this.IconOutlineY + Floor((this.IconOutlineSize - pillHeight) / 2)
         leftX := this.Padding + Floor((this.OverflowWidth - pillWidth) / 2)
         rightX := this.Padding + this.IconAreaOffset + this.VisibleCount * this.ItemWidth
             + Floor((this.OverflowWidth - pillWidth) / 2)
 
         if !IsObject(this.LeftOverflowControl) {
             this.LeftOverflowControl := this.AddOverflowIndicator(leftX, pillY, pillWidth, pillHeight, -1)
-            this.LeftOverflowControl.OnEvent("Click", (*) => this.Move(-1))
+            this.LeftOverflowControl.OnEvent("Click", (*) => this.MovePage(-1))
         }
         if !IsObject(this.RightOverflowControl) {
             this.RightOverflowControl := this.AddOverflowIndicator(rightX, pillY, pillWidth, pillHeight, 1)
-            this.RightOverflowControl.OnEvent("Click", (*) => this.Move(1))
+            this.RightOverflowControl.OnEvent("Click", (*) => this.MovePage(1))
         }
         this.LeftOverflowControl.Move(leftX, pillY)
         this.LeftOverflowControl.Visible := this.HasPreviousApps
@@ -420,7 +441,7 @@ class GlobalAppSwitcher {
 
     CreateSelectionOutline() {
         this.SelectionOutline := CreateFluentOutlineWindow(this.Window.Hwnd)
-        this.RenderOutline(this.SelectionOutline, 68, 68)
+        this.RenderOutline(this.SelectionOutline, this.IconOutlineSize, this.IconOutlineSize)
     }
 
     Move(direction) {
@@ -474,6 +495,7 @@ class GlobalAppSwitcher {
 
     UpdateSelection() {
         if this.Apps.Length = 0 || this.VisibleCount = 0 {
+            this.UpdateIndexHighlight(0)
             if IsObject(this.SelectionOutline) {
                 this.ResetOutlineAnimation(this.SelectionAnimation)
                 try DllCall("user32\ShowWindow", "Ptr", this.SelectionOutline.Hwnd, "Int", 0)
@@ -481,8 +503,11 @@ class GlobalAppSwitcher {
             return
         }
         visibleIndex := this.SelectedAppIndex - this.VisibleStart + 1
-        if visibleIndex < 1 || visibleIndex > this.VisibleCount
+        if visibleIndex < 1 || visibleIndex > this.VisibleCount {
+            this.UpdateIndexHighlight(0)
             return
+        }
+        this.UpdateIndexHighlight(visibleIndex)
         try WinGetClientPos(
             &clientX,
             &clientY,
@@ -493,8 +518,9 @@ class GlobalAppSwitcher {
         catch
             return
         logicalX := this.Padding + this.IconAreaOffset
-            + (visibleIndex - 1) * this.ItemWidth + 4
-        logicalY := this.Padding + 1
+            + (visibleIndex - 1) * this.ItemWidth
+            + Floor((this.ItemWidth - this.IconOutlineSize) / 2)
+        logicalY := this.IconOutlineY
         x := clientX + Round(logicalX * this.DpiScale)
         y := clientY + Round(logicalY * this.DpiScale)
         this.MoveOutlineAnimated(
@@ -502,9 +528,23 @@ class GlobalAppSwitcher {
             this.SelectionOutline,
             x,
             y,
-            68,
-            68
+            this.IconOutlineSize,
+            this.IconOutlineSize
         )
+    }
+
+    UpdateIndexHighlight(selectedSlot) {
+        mutedColor := this.Theme.IsDark ? "8E95A0" : "787F8A"
+        prevSlot := this.HighlightedIndexSlot
+        if prevSlot >= 1 && prevSlot <= this.IndexControls.Length && prevSlot != selectedSlot {
+            this.IndexControls[prevSlot].SetFont("s8.5 Norm c" mutedColor, "Segoe UI Variable Text")
+            this.IndexControls[prevSlot].Redraw()
+        }
+        if selectedSlot >= 1 && selectedSlot <= this.IndexControls.Length && selectedSlot <= 9 {
+            this.IndexControls[selectedSlot].SetFont("s8.5 Bold c" this.Theme.Accent, "Segoe UI Variable Text")
+            this.IndexControls[selectedSlot].Redraw()
+        }
+        this.HighlightedIndexSlot := selectedSlot
     }
 
     ShowPreviews(rebuild := false) {
@@ -743,13 +783,44 @@ class GlobalAppSwitcher {
         this.UpdatePreviewSelection()
     }
 
-    SelectNumber(number) {
-        if number < 1 || number > 9
+    MovePage(direction) {
+        this.FlushPendingSearchFilter()
+        if this.Closed || this.Apps.Length = 0 || this.VisibleCount <= 0
             return
-        if number <= this.PreviewCards.Length {
-            this.SelectedWindowIndex := number
-            this.UpdatePreviewSelection()
-        }
+        maxStart := Max(1, this.Apps.Length - this.VisibleCount + 1)
+        if maxStart <= 1
+            return
+
+        pageStep := Min(9, this.VisibleCount)
+        newStart := direction > 0
+            ? Min(maxStart, this.VisibleStart + pageStep)
+            : Max(1, this.VisibleStart - pageStep)
+        if newStart = this.VisibleStart
+            return
+
+        slotOffset := this.SelectedAppIndex - this.VisibleStart
+        this.VisibleStart := newStart
+        targetIndex := this.VisibleStart + slotOffset
+        this.SelectedAppIndex := Min(
+            Max(this.VisibleStart, targetIndex),
+            Min(this.Apps.Length, this.VisibleStart + this.VisibleCount - 1)
+        )
+        this.SelectedWindowIndex := 1
+        this.FocusLayer := "previews"
+        this.RefreshMainGui()
+        this.ShowPreviews(true)
+        this.UpdateFocusVisuals()
+    }
+
+    SelectNumber(number) {
+        this.FlushPendingSearchFilter()
+        if this.Closed || number < 1 || number > 9
+            return
+        if number > this.VisibleCount
+            return
+        targetIndex := this.VisibleStart + number - 1
+        if targetIndex <= this.Apps.Length
+            this.SelectAppIndex(targetIndex)
     }
 
     TogglePinned() {
@@ -1344,6 +1415,7 @@ class GlobalAppSwitcher {
         this.RightOverflowControl := 0
         this.IconControls := []
         this.BadgeControls := []
+        this.IndexControls := []
         this.AllApps := []
         this.Apps := []
         for hIcon in this.OverflowIcons

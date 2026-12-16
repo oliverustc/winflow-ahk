@@ -458,6 +458,7 @@ try {
     $scalarRules = @(
         @{ Name = 'SCRIPT_PROCESS_PRIORITY'; Pattern = '^"(Normal|AboveNormal|High)"$'; Description = '"Normal", "AboveNormal", or "High"' },
         @{ Name = 'GLOBAL_APP_SWITCHER_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },
+        @{ Name = 'GLOBAL_SWITCHER_CURRENT_DESKTOP_ONLY'; Pattern = '^(true|false)$'; Description = 'true or false' },
         @{ Name = 'GLOBAL_SWITCHER_VISIBLE_APP_COUNT'; Min = 1; Max = 32 },
         @{ Name = 'GLOBAL_SWITCHER_ANIMATION_DURATION_MS'; Min = 0; Max = 1000 },
         @{ Name = 'VIRTUAL_DESKTOP_MIN_COUNT'; Min = 4; Max = 20 },

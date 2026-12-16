@@ -15,7 +15,7 @@ GlobalSwitcherIsExcludedProcess(processName) {
     return excluded.Has(StrLower(processName))
 }
 
-GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0, processName := "") {
+GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0, processName := "", currentDesktopOnly := false) {
     if !IsBasicSwitcherWindowEligible(hwnd)
         return false
 
@@ -26,8 +26,19 @@ GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0, processName := "") {
             || windowClass = "Shell_TrayWnd"
             return false
 
-        if !IsSwitcherWindowCloakedEligible(hwnd, currentDesktop)
+        if !IsSwitcherWindowCloakedEligible(hwnd, currentDesktop, !currentDesktopOnly)
             return false
+
+        if currentDesktopOnly && currentDesktop > 0 {
+            isPinned := false
+            try isPinned := VD.IsWindowPinned(winTitle)
+            if !isPinned {
+                desktopNum := 0
+                try desktopNum := VD.getDesktopNumOfWindow(winTitle)
+                if desktopNum > 0 && desktopNum != currentDesktop
+                    return false
+            }
+        }
 
         if processName = ""
             processName := WinGetProcessName(winTitle)
@@ -41,16 +52,19 @@ GlobalSwitcherIsWindowEligible(hwnd, currentDesktop := 0, processName := "") {
 }
 
 GetGlobalSwitcherApps() {
+    global GLOBAL_SWITCHER_CURRENT_DESKTOP_ONLY
+    currentDesktopOnly := IsSet(GLOBAL_SWITCHER_CURRENT_DESKTOP_ONLY)
+        ? GLOBAL_SWITCHER_CURRENT_DESKTOP_ONLY
+        : true
     apps := []
     indexes := Map()
     pidCache := Map()
     currentDesktop := 0
     try currentDesktop := VD.getCurrentDesktopNum()
 
-    ; Windows 10/11 上其他虚拟桌面的窗口在默认枚举中会被视为隐藏窗口，
-    ; 需临时开启 DetectHiddenWindows 再配合可见性与 DWM cloaked 规则过滤。
-    ; WinGetList 的结果按系统 Z 序排列，正好可作为 MRU 的近似顺序。
-    prevDetectHidden := DetectHiddenWindows(true)
+    ; 跨桌面模式需开启 DetectHiddenWindows 以枚举其他虚拟桌面窗口；
+    ; 仅当前桌面模式保持默认枚举并结合 cloaked / VD 归属过滤。
+    prevDetectHidden := DetectHiddenWindows(!currentDesktopOnly)
     try {
         for hwnd in WinGetList() {
             if !IsBasicSwitcherWindowEligible(hwnd)
@@ -69,7 +83,7 @@ GetGlobalSwitcherApps() {
                     pidCache[pid] := proc
                 }
 
-                if !GlobalSwitcherIsWindowEligible(hwnd, currentDesktop, proc.Name)
+                if !GlobalSwitcherIsWindowEligible(hwnd, currentDesktop, proc.Name, currentDesktopOnly)
                     continue
 
                 processPath := proc.Path

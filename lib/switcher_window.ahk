@@ -25,7 +25,7 @@ IsBasicSwitcherWindowEligible(hwnd) {
     return true
 }
 
-IsSwitcherWindowCloakedEligible(hwnd, currentDesktop := 0) {
+IsSwitcherWindowCloakedEligible(hwnd, currentDesktop := 0, allowOtherDesktops := true) {
     ; Windows 10/11 会为部分后台应用保留一个被 DWM 隐藏的窗口，
     ; 但位于其他虚拟桌面的正常窗口也会被标记为 DWM_CLOAKED_SHELL (0x2)。
     cloaked := 0
@@ -37,7 +37,7 @@ IsSwitcherWindowCloakedEligible(hwnd, currentDesktop := 0) {
         "Int", 4,
         "Int"
     ) = 0 && cloaked {
-        if cloaked != 2
+        if !allowOtherDesktops || cloaked != 2
             return false
         if currentDesktop <= 0
             try currentDesktop := VD.getCurrentDesktopNum()
