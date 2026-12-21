@@ -91,9 +91,10 @@ BuildCheatsheetSections() {
 
     windowRows := []
     PushConfiguredCheatsheetRow(windowRows, "toggle_terminal", "启动 / 激活 / 最小化终端")
-    PushConfiguredCheatsheetRow(windowRows, "new_terminal", "新建 Windows Terminal 窗口")
+    PushConfiguredCheatsheetRow(windowRows, "new_terminal", "新建 Windows Terminal（Arke 内按当前目录）")
+    PushConfiguredCheatsheetRow(windowRows, "toggle_wezterm", "启动 / 激活 / 最小化 WezTerm")
+    PushConfiguredCheatsheetRow(windowRows, "new_wezterm", "新建 WezTerm（Arke 内按当前目录）")
     PushConfiguredCheatsheetRow(windowRows, "close_window", "关闭当前活动窗口")
-    PushConfiguredCheatsheetRow(windowRows, "explorer_terminal", "在资源管理器当前目录打开终端")
     PushConfiguredCheatsheetRow(windowRows, "explorer_vscode", "在资源管理器当前目录打开 VS Code")
     PushConfiguredCheatsheetRow(windowRows, "show_window_class", "查看当前活动窗口 Class")
 

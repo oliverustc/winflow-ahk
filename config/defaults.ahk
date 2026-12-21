@@ -14,6 +14,7 @@ global SCRIPT_PROCESS_PRIORITY := "AboveNormal"
 
 global USER_APP_PATHS := Map(
     "terminal", "",
+    "wezterm", "",
     "debian", "",
     "firefox", "",
     "chrome", "",
@@ -48,12 +49,13 @@ global USER_HOTKEYS := Map(
     "show_window_class", "^!+c",
     "toggle_terminal", "#Enter",
     "new_terminal", "#+Enter",
+    "toggle_wezterm", "#\",
+    "new_wezterm", "#+\",
     ; 选中文本快捷搜索暂不需要，已默认停用；需要时同步取消 features/app_hotkeys.ahk 中的注释。
     ; "search_google", "<!g",
     ; "search_github", "<!<+g",
     ; "search_scholar", "<!s",
     ; "search_dblp", "<!d",
-    "explorer_terminal", "^!t",
     "explorer_vscode", "^!v",
     "close_window", "#q",
     "hotkey_cheatsheet", "#/",
@@ -112,6 +114,7 @@ global SWITCHER_SEARCH_ALIASES := Map(
     "zen", "zen 浏览器",
     "windowsterminal", "terminal wt 终端 命令行 powershell",
     "wt", "terminal wt 终端 命令行 powershell",
+    "wezterm-gui", "wezterm terminal 终端 命令行 powershell",
     "explorer", "explorer 资源管理器 文件夹 文件管理器",
     "winword", "word 文档 doc docx",
     "powerpnt", "powerpoint ppt 演示文稿 幻灯片",

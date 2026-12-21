@@ -4,6 +4,7 @@
 CoordMode "Mouse", "Screen"
 
 wt := USER_APP_PATHS["terminal"]
+wezterm := USER_APP_PATHS["wezterm"]
 debian := USER_APP_PATHS["debian"]
 firefox := USER_APP_PATHS["firefox"]
 chrome := USER_APP_PATHS["chrome"]

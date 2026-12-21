@@ -91,23 +91,141 @@ QuoteWindowsCommandArg(arg) {
     return '"' escaped '"'
 }
 
-OpenTerminalHere() {
-    global wt
+DecodeJsonString(raw) {
+    result := ""
+    idx := 1
+    len := StrLen(raw)
+    while idx <= len {
+        ch := SubStr(raw, idx, 1)
+        if ch != "\" || idx = len {
+            result .= ch
+            idx += 1
+            continue
+        }
+        next := SubStr(raw, idx + 1, 1)
+        if next = "\" || next = '"' || next = "/" {
+            result .= next
+            idx += 2
+        } else if next = "n" {
+            result .= "`n"
+            idx += 2
+        } else if next = "r" {
+            result .= "`r"
+            idx += 2
+        } else if next = "t" {
+            result .= "`t"
+            idx += 2
+        } else if next = "b" {
+            result .= Chr(8)
+            idx += 2
+        } else if next = "f" {
+            result .= Chr(12)
+            idx += 2
+        } else if next = "u" && idx + 5 <= len {
+            hex := SubStr(raw, idx + 2, 4)
+            if RegExMatch(hex, "^[0-9A-Fa-f]{4}$") {
+                result .= Chr(Integer("0x" hex))
+                idx += 6
+            } else {
+                result .= next
+                idx += 2
+            }
+        } else {
+            result .= next
+            idx += 2
+        }
+    }
+    return result
+}
+
+; 当前焦点位于 Arke 窗口时，从其 settings.json 的 session 中读取当前活动标签/窗格的目录。
+GetArkeActiveFolderPath() {
     try {
-        folderPath := GetActiveFolderPath()
-    } catch as err {
-        MsgBox err.Message, "打开终端失败", "Iconx"
-        return
+        activeHwnd := WinExist("A")
+        if !activeHwnd || WinGetClass("ahk_id " activeHwnd) != "ArkeWindow"
+            return ""
+    } catch {
+        return ""
     }
-    if Trim(wt) = "" {
-        RunApplication("", "Windows Terminal", "terminal")
-        return
-    }
-    RunApplication(
-        Format('"{1}" -d {2}', wt, QuoteWindowsCommandArg(folderPath)),
-        "Windows Terminal",
-        "terminal"
+
+    settingsPath := EnvGet("APPDATA") "\Arke\settings.json"
+    if !FileExist(settingsPath)
+        return ""
+
+    try content := FileRead(settingsPath, "UTF-8")
+    catch
+        return ""
+
+    if !RegExMatch(
+        content,
+        's)"session"\s*:\s*\{\s*"tabs"\s*:\s*\[(.*?)\]\s*,\s*"active"\s*:\s*(\d+)',
+        &sessionMatch
     )
+        return ""
+
+    tabsBlock := sessionMatch[1]
+    activeTabIndex := Integer(sessionMatch[2]) + 1
+
+    tabs := []
+    pos := 1
+    while RegExMatch(
+        tabsBlock,
+        's)\{\s*"panes"\s*:\s*\[(.*?)\]\s*,\s*"active_pane"\s*:\s*(\d+)',
+        &tabMatch,
+        pos
+    ) {
+        tabs.Push({PanesBlock: tabMatch[1], ActivePaneIndex: Integer(tabMatch[2]) + 1})
+        pos := tabMatch.Pos + tabMatch.Len
+    }
+    if activeTabIndex < 1 || activeTabIndex > tabs.Length
+        return ""
+
+    activeTab := tabs[activeTabIndex]
+    panes := []
+    pos := 1
+    while RegExMatch(activeTab.PanesBlock, '"((?:[^"\\]|\\.)*)"', &paneMatch, pos) {
+        panes.Push(DecodeJsonString(paneMatch[1]))
+        pos := paneMatch.Pos + paneMatch.Len
+    }
+    if activeTab.ActivePaneIndex < 1 || activeTab.ActivePaneIndex > panes.Length
+        return ""
+
+    folderPath := panes[activeTab.ActivePaneIndex]
+    return (folderPath != "" && DirExist(folderPath)) ? folderPath : ""
+}
+
+OpenNewTerminal() {
+    global wt
+    folderPath := GetArkeActiveFolderPath()
+    if folderPath != "" {
+        executablePath := ResolveLaunchExecutable(wt)
+        if Trim(executablePath) != "" {
+            RunApplication(
+                Format('"{1}" -d {2}', executablePath, QuoteWindowsCommandArg(folderPath)),
+                "Windows Terminal",
+                "terminal"
+            )
+            return
+        }
+    }
+    RunApplication(wt, "Windows Terminal", "terminal")
+}
+
+OpenNewWezTerm() {
+    global wezterm
+    folderPath := GetArkeActiveFolderPath()
+    if folderPath != "" {
+        executablePath := ResolveLaunchExecutable(wezterm)
+        if Trim(executablePath) != "" {
+            RunApplication(
+                Format('"{1}" start --cwd {2}', executablePath, QuoteWindowsCommandArg(folderPath)),
+                "WezTerm",
+                "wezterm"
+            )
+            return
+        }
+    }
+    RunApplication(wezterm, "WezTerm", "wezterm")
 }
 
 OpenVSCodeHere() {

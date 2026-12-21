@@ -27,7 +27,7 @@ ShowActiveWindowClass() {
 
 RegisterApplicationHotkeys() {
     global multiWindowApps
-    global obsidian, word, ppt, thunderbird, tortoisesvn, zotero, debian, wt
+    global obsidian, word, ppt, thunderbird, tortoisesvn, zotero, debian, wt, wezterm
     ; global firefox
 
     RegisterConfiguredHotkey("zen", (*) => ShowAppWindowSwitcher(multiWindowApps["zen"]))
@@ -56,7 +56,20 @@ RegisterApplicationHotkeys() {
     )
     RegisterConfiguredHotkey(
         "new_terminal",
-        (*) => RunApplication(wt, "Windows Terminal", "terminal")
+        (*) => OpenNewTerminal()
+    )
+    RegisterConfiguredHotkey(
+        "toggle_wezterm",
+        (*) => ToggleWindow(
+            wezterm,
+            "ahk_class org.wezfurlong.wezterm",
+            "WezTerm",
+            "wezterm"
+        )
+    )
+    RegisterConfiguredHotkey(
+        "new_wezterm",
+        (*) => OpenNewWezTerm()
     )
     RegisterConfiguredHotkey("close_window", (*) => Send("!{F4}"))
 
@@ -96,7 +109,6 @@ RegisterApplicationHotkeys() {
     */
 
     HotIf IsExplorerOrDesktopActive
-    RegisterConfiguredHotkey("explorer_terminal", (*) => OpenTerminalHere())
     RegisterConfiguredHotkey("explorer_vscode", (*) => OpenVSCodeHere())
     HotIf
 }
