@@ -13,7 +13,10 @@ main.ahk
 │  └─ config/user_config.local.ahk（可选）
 ├─ features/app_hotkeys.ahk
 ├─ features/virtual_desktop_hotkeys.ahk
+├─ features/virtual_desktop_controller.ahk
 ├─ features/global_switcher_controller.ahk
+├─ features/wallpaper_rotator.ahk
+├─ features/hotkey_cheatsheet.ahk
 ├─ local/local_features.ahk（可选）
 ├─ features/runtime_cleanup.ahk
 └─ features/tray_menu.ahk
@@ -72,6 +75,10 @@ GUI 关闭时注销对应 DWM 缩略图；全局图标缓存和其他进程级�
 ## 虚拟桌面边界
 
 `features/virtual_desktop_hotkeys.ahk` 保存项目自己的桌面策略、恢复参数和快捷键。实际 Windows 虚拟桌面 API 由 `vd/VD.ah2` 提供。主仓库只记录 submodule 版本，不直接改写上游文件。
+
+## 多屏壁纸轮换
+
+`features/wallpaper_rotator.ahk` 以单文件自包含方式封装 `IDesktopWallpaper` COM 调用、物理显示器排序、按目录维护的洗牌队列、Windows 11 虚拟桌面切换保活与主屏底部居中轻提示。模块延迟至自动执行段末尾初始化，因此 `config/user_config.local.ahk` 与 `local/local_features.ahk` 中的覆盖配置均可生效；退出清理统一挂载在 `features/runtime_cleanup.ahk`。
 
 ## 自检、诊断与 CI
 

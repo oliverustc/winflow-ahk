@@ -227,6 +227,7 @@ try {
         'features/virtual_desktop_controller.ahk',
         'features/global_switcher.ahk',
         'features/global_switcher_controller.ahk',
+        'features/wallpaper_rotator.ahk',
         'features/hotkey_cheatsheet.ahk',
         'features/self_check.ahk',
         'features/tray_menu.ahk',
@@ -281,10 +282,10 @@ try {
     }
 
     $configPath = Join-Path $script:RepoRoot 'config/defaults.ahk'
-    $configText = Get-Content -LiteralPath $configPath -Raw
+    $configText = Get-Content -LiteralPath $configPath -Raw -Encoding UTF8
     $localConfigPath = Join-Path $script:RepoRoot 'config/user_config.local.ahk'
     if (Test-Path -LiteralPath $localConfigPath) {
-        $localConfigText = Get-Content -LiteralPath $localConfigPath -Raw
+        $localConfigText = Get-Content -LiteralPath $localConfigPath -Raw -Encoding UTF8
     } else {
         $localConfigText = ''
     }
@@ -469,6 +470,13 @@ try {
         @{ Name = 'VIRTUAL_DESKTOP_PANEL_SHOW_HINTS'; Pattern = '^(true|false)$'; Description = 'true or false' },
         @{ Name = 'VIRTUAL_DESKTOP_OSD_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },
         @{ Name = 'VIRTUAL_DESKTOP_OSD_DURATION_MS'; Min = 250; Max = 5000 },
+        @{ Name = 'WALLPAPER_ROTATOR_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },
+        @{ Name = 'WALLPAPER_ROTATOR_INTERVAL_MINUTES'; Min = 1; Max = 1440 },
+        @{ Name = 'WALLPAPER_ROTATOR_MONITOR_COUNT'; Min = 0; Max = 16 },
+        @{ Name = 'WALLPAPER_ROTATOR_ROTATE_ON_STARTUP'; Pattern = '^(true|false)$'; Description = 'true or false' },
+        @{ Name = 'WALLPAPER_ROTATOR_OSD_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },
+        @{ Name = 'WALLPAPER_ROTATOR_OSD_DURATION_MS'; Min = 250; Max = 10000 },
+        @{ Name = 'WALLPAPER_ROTATOR_DEFAULT_FOLDER'; Pattern = '^".*"$'; Description = 'a quoted string' },
         @{ Name = 'GLOBAL_SWITCHER_FORWARD_HOTKEY'; Pattern = '^".*"$'; Description = 'a quoted string' },
         @{ Name = 'GLOBAL_SWITCHER_BACKWARD_HOTKEY'; Pattern = '^".*"$'; Description = 'a quoted string' },
         @{ Name = 'DIAGNOSTIC_LOGGING_ENABLED'; Pattern = '^(true|false)$'; Description = 'true or false' },

@@ -3,7 +3,7 @@
 CleanupAutoHotkeyResources(exitReason, exitCode) {
     global activeAppWindowSwitcher, activeGlobalAppSwitcher
     global activeVirtualDesktopPanel, activeVirtualDesktopOsd
-    global activeHotkeyCheatsheet
+    global activeHotkeyCheatsheet, activeWallpaperRotator
 
     if IsObject(activeAppWindowSwitcher)
         try activeAppWindowSwitcher.Close()
@@ -15,6 +15,8 @@ CleanupAutoHotkeyResources(exitReason, exitCode) {
         try activeVirtualDesktopOsd.Close()
     if IsSet(activeHotkeyCheatsheet) && IsObject(activeHotkeyCheatsheet)
         try activeHotkeyCheatsheet.Close()
+    if IsSet(activeWallpaperRotator) && IsObject(activeWallpaperRotator)
+        try activeWallpaperRotator.Stop()
     try DestroyGlobalSwitcherIconCache()
     try DestroyVirtualDesktopWallpaperCache()
     try ShutdownSwitcherGdiPlus()

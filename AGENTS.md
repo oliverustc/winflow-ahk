@@ -92,6 +92,12 @@ Agent 应主动扫描本机常见位置（`where.exe`、`%LOCALAPPDATA%`、`%Pro
 
 ; 追加自定义搜索别名
 ; SWITCHER_SEARCH_ALIASES["myapp"] := "我的应用 wdyy"
+
+; 多屏静态壁纸随机轮换（默认关闭，可按横/竖屏或物理屏号指定本地目录）
+; WALLPAPER_ROTATOR_ENABLED := true
+; WALLPAPER_ROTATOR_INTERVAL_MINUTES := 10
+; WALLPAPER_ROTATOR_MONITOR_COUNT := 0
+; WALLPAPER_ROTATOR_MONITOR_FOLDERS["landscape"] := "C:\Path\To\Landscape"
 ```
 
 ### Step 5：运行校验与启动测试

@@ -111,6 +111,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\check.ps1 -Mode Fu
 - [ ] 主显示器缩放不为 100% 时，图标、outline 和预览没有累计偏移。
 - [ ] 不同缩放比例的多显示器之间切换窗口后，选择器布局仍正确。
 
+### 9. 多屏静态壁纸随机轮换（启用 `WALLPAPER_ROTATOR_ENABLED` 时）
+
+- [ ] 启动或重载 `main.ahk` 后，参与轮换的显示器均按配置目录切换为不同图片（同目录多屏不撞图）。
+- [ ] 按 `Win + Alt + W` 立即切换所有目标屏壁纸，主屏底部居中显示轻提示并在设定时长后自动关闭，且不抢占当前窗口焦点。
+- [ ] 达到 `WALLPAPER_ROTATOR_INTERVAL_MINUTES` 间隔后自动切换下一组壁纸；手动切换后定时倒计时重新计算。
+- [ ] 切换虚拟桌面后，各屏壁纸自动恢复为当前轮换组，不被系统重置为单图。
+- [ ] 按 `Win + /` 打开快捷键速查浮层时可看到「随机切换多屏壁纸」条目；禁用 `WALLPAPER_ROTATOR_ENABLED` 后不注册自动轮换定时器。
+
 ## 失败记录
 
 | 编号 | 功能 | 复现步骤 | 预期 | 实际 | 是否稳定复现 |

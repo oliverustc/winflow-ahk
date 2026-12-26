@@ -127,6 +127,37 @@ AutoHotkey64.exe /restart /script "<仓库路径>\main.ahk"
 
 按下 ``Alt + ` `` 打开虚拟桌面切换面板后，直接输入任意字母（或按 `/` / `Ctrl + F` / `Alt + F`）即可自动进入跨桌面搜索模式，支持右侧实时 DWM 窗口缩略图预览、按应用名/窗口标题/桌面名（如 `vd2`）及中文拼音首字母过滤；搜索中可用 `Alt + J/K`（或 `↑/↓`、`Tab`）上下翻阅、`Alt + Q` 直接关闭选中窗口、`Enter` 跨桌面直达、`Esc` 一键关闭面板。面板常规操作使用 `Alt + H/J/K/L`、方向键、Home/End 与 `1–9`（含小键盘）导航，以及 `Alt + M/N/X/R/P/Q` 管理桌面与窗口。自定义别名可在 `config/user_config.local.ahk` 中覆盖或追加 `SWITCHER_SEARCH_ALIASES`。
 
+## 多屏静态壁纸随机轮换
+
+通过 Windows 原生 `IDesktopWallpaper` 接口实现多显示器静态壁纸轮换，默认关闭（`WALLPAPER_ROTATOR_ENABLED := false`），不会产生额外进程或渲染开销。
+
+| 快捷键 | 默认用途 |
+| --- | --- |
+| Win + Alt + W | 立即随机切换参与轮换的所有显示器壁纸，并重置定时倒计时（可通过 `USER_HOTKEYS["rotate_wallpaper"]` 覆盖） |
+
+### 配置方式
+
+在 `config/user_config.local.ahk`（或 `local/local_features.ahk`）中按需覆盖参数：
+
+```ahk
+WALLPAPER_ROTATOR_ENABLED := true
+WALLPAPER_ROTATOR_INTERVAL_MINUTES := 10
+WALLPAPER_ROTATOR_MONITOR_COUNT := 0 ; 0 = 自动适配全部活动显示器，>0 = 仅控制前 N 块屏
+WALLPAPER_ROTATOR_ROTATE_ON_STARTUP := true
+WALLPAPER_ROTATOR_OSD_ENABLED := true
+WALLPAPER_ROTATOR_OSD_DURATION_MS := 1500
+WALLPAPER_ROTATOR_DEFAULT_FOLDER := "C:\Path\To\Wallpapers"
+WALLPAPER_ROTATOR_MONITOR_FOLDERS["landscape"] := "C:\Path\To\Wallpapers\Landscape"
+WALLPAPER_ROTATOR_MONITOR_FOLDERS["portrait"] := "C:\Path\To\Wallpapers\Portrait"
+; 也可按物理位置从左到右的屏号单独指定目录：
+; WALLPAPER_ROTATOR_MONITOR_FOLDERS[1] := "C:\Path\To\Monitor1"
+; WALLPAPER_ROTATOR_MONITOR_FOLDERS[2] := "C:\Path\To\Monitor2"
+```
+
+- **目录解析优先级**：单块显示器按「物理屏号 `1/2/...`」→「屏幕方向 `"landscape"` / `"portrait"`」→「`WALLPAPER_ROTATOR_DEFAULT_FOLDER`」依次回退；目录支持递归扫描 `.jpg` / `.jpeg` / `.png` / `.bmp` / `.webp`。
+- **洗牌与防撞图**：同一目录被多块屏共用时共享洗牌队列，整轮不重复且单次切换各屏不撞图；不同目录各自维护独立洗牌队列。
+- **虚拟桌面兼容**：在 Windows 11 下切换虚拟桌面后，模块会自动重施当前各屏壁纸，避免被系统覆盖回单图。
+
 ## 检查与诊断
 
 `scripts/check.ps1` 检查仓库结构、Include、配置键、快捷键冲突、应用路径、VD 子模块和 AHK 编译。它不会注册热键或改变虚拟桌面。

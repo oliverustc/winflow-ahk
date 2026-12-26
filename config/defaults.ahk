@@ -75,7 +75,8 @@ global USER_HOTKEYS := Map(
     "vd_go_next", "CapsLock & Right",
     "vd_move_follow_prev", "#!Left",
     "vd_move_follow_next", "#!Right",
-    "vd_toggle_pin_window", "CapsLock & p"
+    "vd_toggle_pin_window", "CapsLock & p",
+    "rotate_wallpaper", "#!w"
 )
 
 global GLOBAL_APP_SWITCHER_ENABLED := true
@@ -97,6 +98,15 @@ global VIRTUAL_DESKTOP_PANEL_VISIBLE_COUNT := 6
 global VIRTUAL_DESKTOP_PANEL_SHOW_HINTS := true
 global VIRTUAL_DESKTOP_OSD_ENABLED := true
 global VIRTUAL_DESKTOP_OSD_DURATION_MS := 650
+
+global WALLPAPER_ROTATOR_ENABLED := false
+global WALLPAPER_ROTATOR_INTERVAL_MINUTES := 10
+global WALLPAPER_ROTATOR_MONITOR_COUNT := 0
+global WALLPAPER_ROTATOR_ROTATE_ON_STARTUP := true
+global WALLPAPER_ROTATOR_OSD_ENABLED := true
+global WALLPAPER_ROTATOR_OSD_DURATION_MS := 1500
+global WALLPAPER_ROTATOR_DEFAULT_FOLDER := ""
+global WALLPAPER_ROTATOR_MONITOR_FOLDERS := Map()
 
 ; 窗口切换器搜索别名表（键为小写应用名/进程名去 .exe，值为空格分隔的中文或缩写别名）。
 ; 可在 user_config.local.ahk 中追加或覆盖，例如：SWITCHER_SEARCH_ALIASES["myapp"] := "我的应用 wdyy"
