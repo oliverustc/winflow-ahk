@@ -62,7 +62,7 @@ PushConfiguredCheatsheetRow(rows, configKey, desc) {
 BuildCheatsheetSections() {
     global GLOBAL_APP_SWITCHER_ENABLED, GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     global VIRTUAL_DESKTOP_PANEL_ENABLED, VIRTUAL_DESKTOP_PANEL_HOTKEY
-    global WALLPAPER_ROTATOR_ENABLED
+    global WALLPAPER_ROTATOR_ENABLED, PRIVACY_CURTAIN_ENABLED
 
     coreRows := []
     if GLOBAL_APP_SWITCHER_ENABLED {
@@ -100,6 +100,8 @@ BuildCheatsheetSections() {
     PushConfiguredCheatsheetRow(windowRows, "show_window_class", "查看当前活动窗口 Class")
     if WALLPAPER_ROTATOR_ENABLED
         PushConfiguredCheatsheetRow(windowRows, "rotate_wallpaper", "随机切换多屏壁纸")
+    if PRIVACY_CURTAIN_ENABLED
+        PushConfiguredCheatsheetRow(windowRows, "privacy_curtain", "一键模糊防窥时钟幕布")
 
     appRows := []
     appDefs := [

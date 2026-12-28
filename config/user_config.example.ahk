@@ -34,3 +34,15 @@ USER_APP_PATHS["terminal"] := EnvGet("LOCALAPPDATA")
 ; WALLPAPER_ROTATOR_MONITOR_FOLDERS[1] := "C:\Path\To\Monitor1"
 ; WALLPAPER_ROTATOR_MONITOR_FOLDERS[2] := "C:\Path\To\Monitor2"
 
+; 隐私模糊时钟幕布覆盖示例（默认开启，左 Alt+Shift+L 触发，Esc / 双击退出）：
+; USER_HOTKEYS["privacy_curtain"] := "<!+l"
+; PRIVACY_CURTAIN_ENABLED := true
+; PRIVACY_CURTAIN_EXIT_HOTKEY := "Esc"
+; PRIVACY_CURTAIN_BLUR_RADIUS := 20         ; 6~60，越大越柔和
+; PRIVACY_CURTAIN_DIM_ALPHA := 96           ; 0~240，越大背景越暗
+; PRIVACY_CURTAIN_CLOCK_MODE := "primary"   ; "primary" | "active" | "all"
+; PRIVACY_CURTAIN_SHOW_SECONDS := false
+; PRIVACY_CURTAIN_SHOW_HINT := true
+; PRIVACY_CURTAIN_DOUBLE_CLICK_EXIT := true
+; PRIVACY_CURTAIN_FADE_DURATION_MS := 120
+
