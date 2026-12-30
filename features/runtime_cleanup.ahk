@@ -3,7 +3,7 @@
 CleanupAutoHotkeyResources(exitReason, exitCode) {
     global activeAppWindowSwitcher, activeGlobalAppSwitcher
     global activeVirtualDesktopPanel, activeVirtualDesktopOsd
-    global activeHotkeyCheatsheet, activeWallpaperRotator, activePrivacyCurtain
+    global activeHotkeyCheatsheet, activeWallpaperRotator, activePrivacyCurtain, activeWezTermQuake
 
     if IsObject(activeAppWindowSwitcher)
         try activeAppWindowSwitcher.Close()
@@ -19,6 +19,8 @@ CleanupAutoHotkeyResources(exitReason, exitCode) {
         try activeWallpaperRotator.Stop()
     if IsSet(activePrivacyCurtain) && IsObject(activePrivacyCurtain)
         try activePrivacyCurtain.Close(false)
+    if IsSet(activeWezTermQuake) && IsObject(activeWezTermQuake)
+        try activeWezTermQuake.Cleanup(exitReason)
     try CurtainGpu.Reset()
     try DestroyGlobalSwitcherIconCache()
     try DestroyVirtualDesktopWallpaperCache()

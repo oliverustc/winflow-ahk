@@ -62,7 +62,7 @@ PushConfiguredCheatsheetRow(rows, configKey, desc) {
 BuildCheatsheetSections() {
     global GLOBAL_APP_SWITCHER_ENABLED, GLOBAL_SWITCHER_FORWARD_HOTKEY, GLOBAL_SWITCHER_BACKWARD_HOTKEY
     global VIRTUAL_DESKTOP_PANEL_ENABLED, VIRTUAL_DESKTOP_PANEL_HOTKEY
-    global WALLPAPER_ROTATOR_ENABLED, PRIVACY_CURTAIN_ENABLED
+    global WALLPAPER_ROTATOR_ENABLED, PRIVACY_CURTAIN_ENABLED, WEZTERM_QUAKE_ENABLED
 
     coreRows := []
     if GLOBAL_APP_SWITCHER_ENABLED {
@@ -95,6 +95,8 @@ BuildCheatsheetSections() {
     PushConfiguredCheatsheetRow(windowRows, "new_terminal", "新建 Windows Terminal（Arke 内按当前目录）")
     PushConfiguredCheatsheetRow(windowRows, "toggle_wezterm", "启动 / 激活 / 最小化 WezTerm")
     PushConfiguredCheatsheetRow(windowRows, "new_wezterm", "新建 WezTerm（Arke 内按当前目录）")
+    if WEZTERM_QUAKE_ENABLED
+        PushConfiguredCheatsheetRow(windowRows, "wezterm_quake", "WezTerm Quake 下拉终端（失焦自动隐藏）")
     PushConfiguredCheatsheetRow(windowRows, "close_window", "关闭当前活动窗口")
     PushConfiguredCheatsheetRow(windowRows, "explorer_vscode", "在资源管理器当前目录打开 VS Code")
     PushConfiguredCheatsheetRow(windowRows, "show_window_class", "查看当前活动窗口 Class")

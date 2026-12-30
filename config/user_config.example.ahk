@@ -46,3 +46,12 @@ USER_APP_PATHS["terminal"] := EnvGet("LOCALAPPDATA")
 ; PRIVACY_CURTAIN_DOUBLE_CLICK_EXIT := true
 ; PRIVACY_CURTAIN_FADE_DURATION_MS := 120
 
+; WezTerm Quake 下拉终端覆盖示例（默认开启，Win+` 呼出，活动屏居中贴顶，失焦自动隐藏）：
+; USER_HOTKEYS["wezterm_quake"] := "#SC029"
+; WEZTERM_QUAKE_ENABLED := true
+; WEZTERM_QUAKE_WIDTH_PERCENT := 90          ; 30~100
+; WEZTERM_QUAKE_HEIGHT_PERCENT := 45         ; 20~95
+; WEZTERM_QUAKE_WINDOW_CLASS := "wezterm.quake"
+; WEZTERM_QUAKE_FOCUS_GRACE_MS := 220        ; 50~1000
+; WEZTERM_QUAKE_HIDE_ON_FOCUS_LOSS := true
+

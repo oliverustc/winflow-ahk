@@ -149,6 +149,7 @@ FormatHotkeyKeyName(keyName) {
         "home", "Home",
         "end", "End",
         "delete", "Delete",
+        "sc029", "``",
         "``", "``"
     )
     lower := StrLower(Trim(keyName))

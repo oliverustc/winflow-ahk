@@ -51,6 +51,7 @@ global USER_HOTKEYS := Map(
     "new_terminal", "#+Enter",
     "toggle_wezterm", "#\",
     "new_wezterm", "#+\",
+    "wezterm_quake", "#SC029",
     ; 选中文本快捷搜索暂不需要，已默认停用；需要时同步取消 features/app_hotkeys.ahk 中的注释。
     ; "search_google", "<!g",
     ; "search_github", "<!<+g",
@@ -118,6 +119,13 @@ global PRIVACY_CURTAIN_SHOW_SECONDS := false
 global PRIVACY_CURTAIN_SHOW_HINT := true
 global PRIVACY_CURTAIN_DOUBLE_CLICK_EXIT := true
 global PRIVACY_CURTAIN_FADE_DURATION_MS := 120
+
+global WEZTERM_QUAKE_ENABLED := true
+global WEZTERM_QUAKE_WIDTH_PERCENT := 90
+global WEZTERM_QUAKE_HEIGHT_PERCENT := 45
+global WEZTERM_QUAKE_WINDOW_CLASS := "wezterm.quake"
+global WEZTERM_QUAKE_FOCUS_GRACE_MS := 220
+global WEZTERM_QUAKE_HIDE_ON_FOCUS_LOSS := true
 
 ; 窗口切换器搜索别名表（键为小写应用名/进程名去 .exe，值为空格分隔的中文或缩写别名）。
 ; 可在 user_config.local.ahk 中追加或覆盖，例如：SWITCHER_SEARCH_ALIASES["myapp"] := "我的应用 wdyy"
